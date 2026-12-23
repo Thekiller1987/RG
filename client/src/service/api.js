@@ -640,6 +640,91 @@ export const validateWholesalePin = async (pin, token) => {
     return await request('post', '/wholesale/validate-pin', token, { pin });
 };
 
+export const fetchWholesaleProducts = async (token) => {
+    return await request('get', '/wholesale/products', token);
+};
+
+export const fetchWholesaleCategories = async (token) => {
+    return await request('get', '/wholesale/categories', token);
+};
+
+export const updateWholesalePricing = async (id, data, token) => {
+    return await request('patch', `/wholesale/products/${id}/pricing`, token, data);
+};
+
+export const toggleWholesaleProduct = async (id, active, token) => {
+    return await request('patch', `/wholesale/products/${id}/toggle`, token, { active });
+};
+
+export const bulkToggleWholesaleProducts = async (productIds, active, token) => {
+    return await request('patch', '/wholesale/products/bulk-toggle', token, { productIds, active });
+};
+
+export const fetchWholesaleRoutes = async (token) => {
+    return await request('get', '/wholesale/routes', token);
+};
+
+export const createWholesaleRoute = async (data, token) => {
+    return await request('post', '/wholesale/routes', token, data);
+};
+
+export const updateWholesaleRoute = async (id, data, token) => {
+    return await request('put', `/wholesale/routes/${id}`, token, data);
+};
+
+export const deleteWholesaleRoute = async (id, token) => {
+    return await request('delete', `/wholesale/routes/${id}`, token);
+};
+
+export const fetchWholesaleClients = async (token) => {
+    return await request('get', '/wholesale/clients', token);
+};
+
+export const createWholesaleClient = async (data, token) => {
+    return await request('post', '/wholesale/clients', token, data);
+};
+
+export const updateWholesaleClient = async (id, data, token) => {
+    return await request('put', `/wholesale/clients/${id}`, token, data);
+};
+
+export const updateWholesaleClientTier = async (id, nivel_precio, token) => {
+    return await request('patch', `/wholesale/clients/${id}/tier`, token, { nivel_precio });
+};
+
+export const deleteWholesaleClient = async (id, token) => {
+    return await request('delete', `/wholesale/clients/${id}`, token);
+};
+
+export const fetchWholesaleClientHistory = async (id, token) => {
+    return await request('get', `/wholesale/clients/${id}/history`, token);
+};
+
+export const fetchWholesaleSales = async (params = {}, token) => {
+    const qs = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && String(v).trim() !== '') qs.set(k, v);
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return await request('get', `/wholesale/sales${suffix}`, token);
+};
+
+export const fetchWholesaleSaleById = async (id, token) => {
+    return await request('get', `/wholesale/sales/${id}`, token);
+};
+
+export const createWholesaleSale = async (data, token) => {
+    return await request('post', '/wholesale/sales', token, data);
+};
+
+export const convertWholesaleProforma = async (id, data = {}, token) => {
+    return await request('post', `/wholesale/sales/${id}/convert`, token, data);
+};
+
+export const cancelWholesaleSale = async (id, data = {}, token) => {
+    return await request('post', `/wholesale/sales/${id}/cancel`, token, data);
+};
+
 export const getPromotions = async (token) => {
     return await request('get', '/wholesale/promotions', token);
 };

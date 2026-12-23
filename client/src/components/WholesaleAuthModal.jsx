@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import styled from 'styled-components';
 import { FaLock, FaTimes } from 'react-icons/fa';
 import { validateWholesalePin } from '../service/api';
+import { markWholesaleSessionUnlocked } from './WholesalePinGate';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -107,20 +108,27 @@ export default function WholesaleAuthModal({ isOpen, onClose }) {
         }
     }, [isOpen]);
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!pin) return;
+        if (!pin || loading) return;
 
         setLoading(true);
         setError('');
 
-        // SIMPLIFICACIÓN: PIN FIJO PARA EVITAR ERRORES DE BASE DE DATOS
-        if (pin === '2004') {
-            onClose();
-            navigate('/wholesale-menu');
-        } else {
-            setError('PIN incorrecto');
+        try {
+            const res = await validateWholesalePin(pin.trim(), token);
+            if (res?.success) {
+                markWholesaleSessionUnlocked();
+                onClose();
+                navigate('/wholesale-catalog');
+            } else {
+                setError(res?.message || 'PIN incorrecto');
+                setPin('');
+            }
+        } catch (err) {
+            setError(err?.response?.data?.message || err?.message || 'PIN incorrecto');
             setPin('');
+        } finally {
             setLoading(false);
         }
     };
@@ -139,7 +147,7 @@ export default function WholesaleAuthModal({ isOpen, onClose }) {
                     animate={{ scale: 1, opacity: 1 }}
                 >
                     <CloseButton onClick={onClose}><FaTimes /></CloseButton>
-                    <Title><FaLock color="#8b5cf6" /> Acesso Mayorista</Title>
+                    <Title><FaLock color="#8b5cf6" /> Acceso Mayorista</Title>
                     <p style={{ color: '#64748b' }}>Ingrese el PIN de seguridad</p>
 
                     <form onSubmit={handleSubmit}>

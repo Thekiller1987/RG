@@ -8,6 +8,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 
 // Páginas
 import ProtectedRoute from './components/ProtectedRoute.jsx';
+import WholesalePinGate from './components/WholesalePinGate.jsx';
 
 // Lazy Load Pages for Performance ("Instant" feeling)
 const Login = React.lazy(() => import('./pages/login.jsx'));
@@ -135,7 +136,9 @@ function App() {
             path="/wholesale-menu"
             element={
               <ProtectedRoute requiredPermission="pos_mayorista.acceso" allowedRoles={[ROLES.ADMIN, ROLES.VENDEDOR]}>
-                <motion.div {...pageTransition}><WholesaleMenu /></motion.div>
+                <WholesalePinGate>
+                  <motion.div {...pageTransition}><WholesaleMenu /></motion.div>
+                </WholesalePinGate>
               </ProtectedRoute>
             }
           />
@@ -144,7 +147,9 @@ function App() {
             path="/wholesale-pos"
             element={
               <ProtectedRoute requiredPermission="pos_mayorista.acceso" allowedRoles={[ROLES.ADMIN, ROLES.VENDEDOR]}>
-                <motion.div {...pageTransition}><WholesalePOS /></motion.div>
+                <WholesalePinGate>
+                  <motion.div {...pageTransition}><WholesalePOS /></motion.div>
+                </WholesalePinGate>
               </ProtectedRoute>
             }
           />
@@ -153,7 +158,9 @@ function App() {
             path="/wholesale-catalog"
             element={
               <ProtectedRoute requiredPermission={['mayorista.catalogo', 'pos_mayorista.acceso']} allowedRoles={[ROLES.ADMIN, ROLES.VENDEDOR, ROLES.INVENTARIO]}>
-                <motion.div {...pageTransition}><WholesaleCatalog /></motion.div>
+                <WholesalePinGate>
+                  <motion.div {...pageTransition}><WholesaleCatalog /></motion.div>
+                </WholesalePinGate>
               </ProtectedRoute>
             }
           />

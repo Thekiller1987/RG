@@ -380,11 +380,14 @@ app.set('calculateGlobalReservations', calculateGlobalReservations);
 // 8. Iniciar Servidor
 // Importante: Usamos httpServer.listen en lugar de app.listen para que WS funcione
 const { initTelegramBot } = require('./src/services/telegramBotService');
+const { ensureWholesaleSchema } = require('./src/config/ensureWholesaleSchema');
 
 httpServer.listen(PORT, async () => {
   console.log(`Servidor corriendo en el puerto ${PORT}`);
   // Inicializar esquema de permisos granulares, usuario principal admin (1987) y tabla de trazabilidad
   await initPermissionsAndAuditSchema();
+  // Inicializar esquema aislado del Módulo Mayorista (columnas A/B/C y tablas mayoristas)
+  await ensureWholesaleSchema();
   // Iniciar bot de Telegram si el token está presente
   initTelegramBot();
 });
