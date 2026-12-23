@@ -581,7 +581,7 @@ const POS = () => {
   const handleItemWholesale = (item) => {
     const pid = item.id_producto || item.id;
     const product = products.find(p => (p.id_producto || p.id) === pid) || item;
-    const mayorista = Number(product.mayorista || product.mayoreo || 0);
+    const mayorista = Number(product.mayoreo || product.mayorista || 0);
 
     if (!mayorista) {
       showAlert({ title: "Aviso", message: "Este producto no tiene precio mayorista." });
@@ -645,7 +645,7 @@ const POS = () => {
       const product = products.find(p => (p.id_producto || p.id) === (item.id_producto || item.id));
       if (!product) return item;
 
-      const mayorista = Number(product.mayorista || product.mayoreo || 0);
+      const mayorista = Number(product.mayoreo || product.mayorista || 0);
       if (!mayorista) return item;
 
       const currentPrice = Number(item.precio_venta || 0);
@@ -666,7 +666,7 @@ const POS = () => {
       updateActiveCart(newCart);
       const firstChanged = newCart.find((item, i) => Math.abs(item.precio_venta - (cart[i]?.precio_venta || 0)) > 0.01);
       const product = products.find(p => (p.id_producto || p.id) === (firstChanged?.id_producto || firstChanged?.id));
-      const isNowWholesale = product && Math.abs(firstChanged.precio_venta - Number(product.mayorista || 0)) < 0.01;
+      const isNowWholesale = product && Math.abs(firstChanged.precio_venta - Number(product.mayoreo || product.mayorista || 0)) < 0.01;
 
       showAlert({
         title: "Precio Actualizado",

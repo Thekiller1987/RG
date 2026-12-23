@@ -433,13 +433,13 @@ export default function ProductPanel({
                       fontWeight: 600,
                       fontSize: '0.85rem',
                       color: '#1e293b',
-                      lineHeight: '1.25',
-                      minHeight: '2.4rem',
-                      maxHeight: '2.5rem',
+                      lineHeight: '1.35',
                       overflow: 'hidden',
+                      textOverflow: 'ellipsis',
                       display: '-webkit-box',
                       WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical'
+                      WebkitBoxOrient: 'vertical',
+                      wordBreak: 'break-word'
                     }}
                   >
                     {p.nombre}
@@ -448,35 +448,49 @@ export default function ProductPanel({
                     {p.codigo || 'S/C'}
                   </div>
 
-                  {isWholesale ? (
-                    <>
-                      <div style={{ fontSize: '0.75rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '4px', marginTop: 'auto', marginBottom: '1px', textDecoration: 'line-through' }}>
-                        Tienda: C$ {fmt(p.precio_venta || p.precio)}
-                      </div>
-                      <div className="price" style={{ fontWeight: 800, color: '#8b5cf6', fontSize: '1.1rem' }}>
-                        C$ {fmt(p.mayorista || p.mayoreo || p.distribuidor || p.taller || p.precio_venta)}
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      {(Number(p.mayorista) > 0 || Number(p.mayoreo) > 0 || Number(p.distribuidor) > 0 || Number(p.taller) > 0) && (
-                        <div style={{ fontSize: '0.75rem', color: '#10b981', display: 'flex', alignItems: 'center', gap: '4px', marginTop: 'auto', marginBottom: '1px' }}>
-                          <FaTags size={10} /> May: C$ {fmt(p.mayorista || p.mayoreo || p.distribuidor || p.taller)}
+                  {(() => {
+                    const mayoreoDisplay = Number(p.mayoreo) > 0
+                      ? Number(p.mayoreo)
+                      : (Number(p.mayorista) > 0
+                        ? Number(p.mayorista)
+                        : (Number(p.distribuidor) > 0
+                          ? Number(p.distribuidor)
+                          : Number(p.taller || 0)));
+
+                    const wholesaleDisplay = p.catalogo_mayorista && Number(p.mayorista) > 0
+                      ? Number(p.mayorista)
+                      : (mayoreoDisplay > 0 ? mayoreoDisplay : Number(p.precio_venta || p.precio || 0));
+
+                    return isWholesale ? (
+                      <>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '4px', marginTop: 'auto', marginBottom: '1px', textDecoration: 'line-through' }}>
+                          Tienda: C$ {fmt(p.precio_venta || p.precio)}
                         </div>
-                      )}
-                      <div
-                        className="price"
-                        style={{
-                          fontWeight: 800,
-                          color: '#2563eb',
-                          fontSize: '1.05rem',
-                          marginTop: !((Number(p.mayorista) > 0 || Number(p.mayoreo) > 0 || Number(p.distribuidor) > 0 || Number(p.taller) > 0)) ? 'auto' : 0
-                        }}
-                      >
-                        C$ {fmt(p.precio_venta || p.precio)}
-                      </div>
-                    </>
-                  )}
+                        <div className="price" style={{ fontWeight: 800, color: '#8b5cf6', fontSize: '1.1rem' }}>
+                          C$ {fmt(wholesaleDisplay)}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        {mayoreoDisplay > 0 && (
+                          <div style={{ fontSize: '0.75rem', color: '#10b981', display: 'flex', alignItems: 'center', gap: '4px', marginTop: 'auto', marginBottom: '1px' }}>
+                            <FaTags size={10} /> May: C$ {fmt(mayoreoDisplay)}
+                          </div>
+                        )}
+                        <div
+                          className="price"
+                          style={{
+                            fontWeight: 800,
+                            color: '#2563eb',
+                            fontSize: '1.05rem',
+                            marginTop: !(mayoreoDisplay > 0) ? 'auto' : 0
+                          }}
+                        >
+                          C$ {fmt(p.precio_venta || p.precio)}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
             </S.ProductCard>
           );

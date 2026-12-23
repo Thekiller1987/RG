@@ -106,7 +106,12 @@ const ProductHeader = styled.div`
 
 const Info = styled.div`
   flex: 1;
-  h3 { margin: 0 0 5px 0; font-size: 1.15rem; color: #1e293b; line-height: 1.3; }
+  min-width: 0;
+  h3 {
+    margin: 0 0 5px 0; font-size: 1.1rem; color: #1e293b; line-height: 1.35;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+    overflow: hidden; text-overflow: ellipsis; word-break: break-word;
+  }
   small { color: #64748b; font-family: 'Roboto Mono', monospace; font-weight: 600; }
 `;
 
@@ -236,16 +241,39 @@ const EditModal = ({ product, onSave, onClose }) => {
     mayorista: product.mayorista || '',
     taller: product.taller || ''
   });
+  const [confirmLoss, setConfirmLoss] = useState(false);
 
-  const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
+  const costNum = Number(product.costo || 0);
+  const mayoreoNum = parseFloat(formData.mayoreo);
+  const mayoristaNum = parseFloat(formData.mayorista);
+  const belowCostMayoreo = costNum > 0 && !isNaN(mayoreoNum) && mayoreoNum > 0 && mayoreoNum < costNum;
+  const belowCostMayorista = costNum > 0 && !isNaN(mayoristaNum) && mayoristaNum > 0 && mayoristaNum < costNum;
+  const hasLossRisk = belowCostMayoreo || belowCostMayorista;
+
+  const handleChange = (e) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+    if (e.target.name === 'mayoreo' || e.target.name === 'mayorista') setConfirmLoss(false);
+  };
 
   return (
     <ModalOverlay initial={{ opacity: 0 }} border animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
-      <ModalContent onClick={e => e.stopPropagation()}>
+      <ModalContent onClick={e => e.stopPropagation()} style={{ maxHeight: '90vh', overflowY: 'auto', paddingTop: '1.75rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
           <h2 style={{ margin: 0, color: '#1e293b' }}>Configurar Precios: {product.codigo}</h2>
           <button onClick={onClose} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#64748b' }}><FaTimes size={20} /></button>
         </div>
+
+        {hasLossRisk && (
+          <div style={{ background: '#fffbeb', border: '1.5px solid #f59e0b', color: '#92400e', padding: '12px 14px', borderRadius: 12, marginBottom: '1rem', fontSize: '0.88rem' }}>
+            <div style={{ fontWeight: 700, marginBottom: 6 }}>
+              ⚠️ Advertencia: El precio ingresado es menor al Costo (C$ {costNum.toFixed(2)}). Evita vender con pérdida.
+            </div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 600 }}>
+              <input type="checkbox" checked={confirmLoss} onChange={(e) => setConfirmLoss(e.target.checked)} />
+              Confirmo que deseo guardar un precio por debajo del costo
+            </label>
+          </div>
+        )}
 
         <FormGroup>
           <Label>Nombre del Producto</Label>
@@ -259,14 +287,19 @@ const EditModal = ({ product, onSave, onClose }) => {
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
           <FormGroup><Label>Precio Tienda (Público)</Label><Input type="number" name="venta" value={formData.venta} onChange={handleChange} /></FormGroup>
-          <FormGroup><Label>Mayoreo</Label><Input type="number" name="mayoreo" value={formData.mayoreo} onChange={handleChange} /></FormGroup>
+          <FormGroup><Label>Mayoreo</Label><Input type="number" name="mayoreo" value={formData.mayoreo} onChange={handleChange} style={belowCostMayoreo ? { borderColor: '#f59e0b', background: '#fffbeb' } : undefined} /></FormGroup>
           <FormGroup><Label>Distribuidor</Label><Input type="number" name="distribuidor" value={formData.distribuidor} onChange={handleChange} /></FormGroup>
-          <FormGroup><Label>Mayorista</Label><Input type="number" name="mayorista" value={formData.mayorista} onChange={handleChange} /></FormGroup>
+          <FormGroup><Label>Mayorista</Label><Input type="number" name="mayorista" value={formData.mayorista} onChange={handleChange} style={belowCostMayorista ? { borderColor: '#f59e0b', background: '#fffbeb' } : undefined} /></FormGroup>
         </div>
 
         <ModalActions>
           <BackButton onClick={onClose}>Cancelar</BackButton>
-          <ManageToggle $active onClick={() => onSave(formData)} style={{ borderRadius: '10px' }}>
+          <ManageToggle
+            $active
+            disabled={hasLossRisk && !confirmLoss}
+            onClick={() => onSave({ ...formData, confirmar_perdida_mayoreo: confirmLoss })}
+            style={{ borderRadius: '10px', opacity: (hasLossRisk && !confirmLoss) ? 0.55 : 1 }}
+          >
             <FaSave /> Guardar Cambios
           </ManageToggle>
         </ModalActions>
@@ -305,19 +338,21 @@ const WholesaleCatalog = () => {
 
   const handleUpdatePrices = async (formData) => {
     try {
+      const { raw, ...baseProduct } = selectedProduct;
       await api.updateProduct(selectedProduct.id_producto, {
-        ...selectedProduct,
+        ...baseProduct,
         ...formData,
         mayoreo: formData.mayoreo || null,
         distribuidor: formData.distribuidor || null,
         taller: formData.taller || null,
-        mayorista: formData.mayorista || null
+        mayorista: formData.mayorista || null,
+        confirmar_perdida_mayoreo: !!formData.confirmar_perdida_mayoreo
       }, token);
       toast.success('Producto actualizado');
       setSelectedProduct(null);
       refreshProducts();
     } catch (err) {
-      toast.error('Error al guardar cambios');
+      toast.error(err?.response?.data?.msg || 'Error al guardar cambios');
     }
   };
 

@@ -27,6 +27,7 @@ const EditProductModal = ({
   const [formData, setFormData] = useState({});
   const [profitPercentage, setProfitPercentage] = useState("");
   const [modalError, setModalError] = useState("");
+  const [confirmMayoreoLoss, setConfirmMayoreoLoss] = useState(false);
 
   useEffect(() => {
     if (productToEdit) {
@@ -45,8 +46,13 @@ const EditProductModal = ({
         cost > 0 && price > 0 ? (((price - cost) / cost) * 100).toFixed(2) : ""
       );
       setModalError("");
+      setConfirmMayoreoLoss(false);
     }
   }, [productToEdit]);
+
+  const costNum = parseFloat(formData.costo);
+  const mayoreoNum = parseFloat(formData.mayoreo);
+  const isMayoreoBelowCost = !isNaN(costNum) && costNum > 0 && !isNaN(mayoreoNum) && mayoreoNum > 0 && mayoreoNum < costNum;
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -59,6 +65,9 @@ const EditProductModal = ({
       setProfitPercentage(
         cost > 0 && price > 0 ? (((price - cost) / cost) * 100).toFixed(2) : ""
       );
+    }
+    if (name === "costo" || name === "mayoreo") {
+      setConfirmMayoreoLoss(false);
     }
 
     setFormData(next);
@@ -90,6 +99,11 @@ const EditProductModal = ({
       setModalError("El precio de venta no puede ser menor que el costo.");
       return;
     }
+    const wholesale = f.mayoreo !== "" && f.mayoreo !== null && f.mayoreo !== undefined ? parseFloat(f.mayoreo) : null;
+    if (wholesale !== null && !isNaN(wholesale) && wholesale > 0 && wholesale < parseFloat(f.costo) && !confirmMayoreoLoss) {
+      setModalError(`⚠️ El Precio Mayoreo (C$ ${wholesale.toFixed(2)}) es menor que el Costo (C$ ${parseFloat(f.costo).toFixed(2)}). Confirma antes de guardar.`);
+      return;
+    }
 
     const duplicate = allProductsRaw.find(
       (p) =>
@@ -106,6 +120,9 @@ const EditProductModal = ({
     const { existencia, ...payload } = {
       ...f,
       mayoreo: f.mayoreo || null,
+      mayorista: f.catalogo_mayorista ? (f.mayorista || null) : null,
+      sync_mayorista: true,
+      confirmar_perdida_mayoreo: confirmMayoreoLoss,
       minimo: f.minimo || null,
       maximo: f.maximo || null,
       id_categoria: f.id_categoria || null,
@@ -122,10 +139,21 @@ const EditProductModal = ({
   return (
     <ModalOverlay onClick={onClose}>
       <motion.div initial={{ y: -50, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 50, opacity: 0 }}>
-        <ModalContent as="div" onClick={(e) => e.stopPropagation()}>
+        <ModalContent as="div" onClick={(e) => e.stopPropagation()} style={{ paddingTop: "1.75rem" }}>
           <form onSubmit={handleSubmit}>
-            <ModalTitle>Editar Producto</ModalTitle>
+            <ModalTitle style={{ paddingTop: "0.25rem" }}>Editar Producto</ModalTitle>
             {modalError && <ModalError>{modalError}</ModalError>}
+            {isMayoreoBelowCost && (
+              <div style={{ background: "#fffbeb", border: "1.5px solid #f59e0b", color: "#92400e", padding: "12px 14px", borderRadius: 10, marginBottom: "1rem", fontSize: "0.85rem" }}>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>
+                  ⚠️ Advertencia: El Precio Mayoreo (C$ {mayoreoNum.toFixed(2)}) es menor al Costo (C$ {costNum.toFixed(2)}).
+                </div>
+                <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontWeight: 600 }}>
+                  <input type="checkbox" checked={confirmMayoreoLoss} onChange={(e) => { setConfirmMayoreoLoss(e.target.checked); setModalError(""); }} />
+                  Confirmo que deseo guardar este Precio Mayoreo por debajo del costo
+                </label>
+              </div>
+            )}
             <InputGrid>
               <FormGroup>
                 <Label>Código</Label>

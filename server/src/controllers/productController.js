@@ -11,7 +11,8 @@ const createProduct = async (req, res) => {
   const {
     codigo, nombre, costo, venta, existencia,
     minimo, maximo, id_categoria, id_proveedor,
-    tipo_venta, mayoreo, distribuidor, taller, mayorista, imagen, descripcion, catalogo_mayorista
+    tipo_venta, mayoreo, distribuidor, taller, mayorista, imagen, descripcion, catalogo_mayorista,
+    confirmar_perdida_mayoreo
   } = req.body;
 
   console.log('CREATE PRODUCT REQUEST:', { codigo, nombre, imagenLength: imagen ? imagen.length : 'NULL' });
@@ -20,6 +21,25 @@ const createProduct = async (req, res) => {
 
   if (!codigo || !nombre || costo === undefined || venta === undefined || existencia === undefined) {
     return res.status(400).json({ msg: 'Campos obligatorios: código, nombre, costo, venta y existencia.' });
+  }
+
+  const costoNum = Number(costo);
+  const mayoreoVal = (mayoreo !== undefined && mayoreo !== null && mayoreo !== '') ? Number(mayoreo) : null;
+  const mayoristaVal = (mayorista !== undefined && mayorista !== null && mayorista !== '') ? Number(mayorista) : null;
+
+  if (!confirmar_perdida_mayoreo && Number.isFinite(costoNum) && costoNum > 0) {
+    if (mayoreoVal !== null && Number.isFinite(mayoreoVal) && mayoreoVal > 0 && mayoreoVal < costoNum) {
+      return res.status(400).json({
+        code: 'MAYOREO_BELOW_COST',
+        msg: `Advertencia: El Precio Mayoreo (C$ ${mayoreoVal.toFixed(2)}) es menor que el Costo (C$ ${costoNum.toFixed(2)}). Confirma si realmente deseas guardar con pérdida.`
+      });
+    }
+    if (mayoristaVal !== null && Number.isFinite(mayoristaVal) && mayoristaVal > 0 && mayoristaVal < costoNum) {
+      return res.status(400).json({
+        code: 'MAYOREO_BELOW_COST',
+        msg: `Advertencia: El Precio Mayorista (C$ ${mayoristaVal.toFixed(2)}) es menor que el Costo (C$ ${costoNum.toFixed(2)}). Confirma si realmente deseas guardar con pérdida.`
+      });
+    }
   }
 
   let connection;
@@ -55,6 +75,7 @@ const createProduct = async (req, res) => {
     const io = req.app.get('io');
     if (io) {
       io.emit('inventory_update', { action: 'create', id: id_producto });
+      io.emit('products:update', { action: 'create', id: id_producto });
     }
 
     res.status(201).json({ id: id_producto, ...productData });
@@ -220,7 +241,8 @@ const updateProduct = async (req, res) => {
   const {
     codigo, nombre, costo, venta,
     minimo, maximo, id_categoria, id_proveedor,
-    tipo_venta, mayoreo, distribuidor, taller, mayorista, descripcion, imagen, catalogo_mayorista // Se añade 'catalogo_mayorista'
+    tipo_venta, mayoreo, distribuidor, taller, mayorista, descripcion, imagen, catalogo_mayorista,
+    confirmar_perdida_mayoreo, sync_mayorista
   } = req.body;
 
   console.log('UPDATE PRODUCT REQUEST:', { id, codigo, nombre, imagenLength: imagen ? imagen.length : 'NULL' });
@@ -232,13 +254,34 @@ const updateProduct = async (req, res) => {
     return res.status(400).json({ msg: 'Campos obligatorios: código, nombre, costo y venta.' });
   }
 
+  const costoNum = Number(costo);
+  const mayoreoVal = (mayoreo !== undefined && mayoreo !== null && mayoreo !== '') ? Number(mayoreo) : null;
+  const resolvedMayorista = (sync_mayorista && !catalogo_mayorista)
+    ? null
+    : ((mayorista !== undefined && mayorista !== null && mayorista !== '') ? Number(mayorista) : null);
+
+  if (!confirmar_perdida_mayoreo && Number.isFinite(costoNum) && costoNum > 0) {
+    if (mayoreoVal !== null && Number.isFinite(mayoreoVal) && mayoreoVal > 0 && mayoreoVal < costoNum) {
+      return res.status(400).json({
+        code: 'MAYOREO_BELOW_COST',
+        msg: `Advertencia: El Precio Mayoreo (C$ ${mayoreoVal.toFixed(2)}) es menor que el Costo (C$ ${costoNum.toFixed(2)}). Confirma si realmente deseas guardar con pérdida.`
+      });
+    }
+    if (resolvedMayorista !== null && Number.isFinite(resolvedMayorista) && resolvedMayorista > 0 && resolvedMayorista < costoNum) {
+      return res.status(400).json({
+        code: 'MAYOREO_BELOW_COST',
+        msg: `Advertencia: El Precio Mayorista (C$ ${resolvedMayorista.toFixed(2)}) es menor que el Costo (C$ ${costoNum.toFixed(2)}). Confirma si realmente deseas guardar con pérdida.`
+      });
+    }
+  }
+
   let connection;
   try {
     connection = await db.getConnection();
     await connection.beginTransaction();
 
     // Primero, asegura que el producto exista
-    const [producto] = await connection.query('SELECT existencia FROM productos WHERE id_producto = ?', [id]);
+    const [producto] = await connection.query('SELECT existencia, catalogo_mayorista FROM productos WHERE id_producto = ?', [id]);
     if (!producto.length) {
       throw new Error('Producto no encontrado.');
     }
@@ -252,12 +295,25 @@ const updateProduct = async (req, res) => {
       throw new Error('Ya existe otro producto con este código o nombre.');
     }
 
+    const finalCatalogoMayorista = catalogo_mayorista !== undefined ? catalogo_mayorista : (producto[0].catalogo_mayorista ?? 0);
+
     // ✅ CAMBIO 3: El objeto a actualizar ya no incluye 'existencia'.
+    // Si se edita desde Inventario estándar y no pertenece al catálogo mayorista multi-nivel,
+    // limpiamos cualquier valor obsoleto en `mayorista` para evitar discrepancias con `mayoreo`.
     const productData = {
       codigo, nombre, costo, venta,
       minimo, maximo, id_categoria, id_proveedor,
-      tipo_venta, mayoreo, distribuidor, taller, mayorista, descripcion, imagen, catalogo_mayorista: catalogo_mayorista ?? 0
+      tipo_venta,
+      mayoreo: mayoreoVal,
+      distribuidor,
+      taller,
+      mayorista: (sync_mayorista && !finalCatalogoMayorista) ? null : resolvedMayorista,
+      descripcion,
+      catalogo_mayorista: finalCatalogoMayorista
     };
+    if (imagen !== undefined) {
+      productData.imagen = imagen;
+    }
 
     // Actualiza el producto en la base de datos
     await connection.query('UPDATE productos SET ? WHERE id_producto = ?', [productData, id]);
@@ -274,6 +330,7 @@ const updateProduct = async (req, res) => {
     const io = req.app.get('io');
     if (io) {
       io.emit('inventory_update', { action: 'update', id });
+      io.emit('products:update', { action: 'update', id });
     }
 
     // Devuelve el objeto actualizado pero con la existencia que ya estaba en la BD.

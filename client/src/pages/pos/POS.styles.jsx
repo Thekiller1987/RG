@@ -226,7 +226,8 @@ export const ProductCard = styled.div`
   position: relative;
   border: 1px solid #e2e8f0;
   display: flex; flex-direction: column;
-  height: 280px;
+  min-height: 280px;
+  height: auto;
   cursor: pointer;
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
@@ -276,10 +277,9 @@ export const ProductCard = styled.div`
   }
 
   .product-name {
-    font-weight: 600; font-size: 0.88rem; color: ${C_TEXT_DARK}; line-height: 1.3;
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-    height: auto;
-    max-height: 2.6em;
+    font-weight: 600; font-size: 0.88rem; color: ${C_TEXT_DARK}; line-height: 1.35;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; text-overflow: ellipsis; word-break: break-word;
   }
 
   .price {
@@ -294,7 +294,7 @@ export const ProductCard = styled.div`
     .image-placeholder { height: 110px; }
     .eye-icon { opacity: 1; transform: scale(1); width: 28px; height: 28px; background: rgba(255,255,255,0.9); }
     .info { padding: 8px; gap: 2px; }
-    .product-name { font-size: 0.8rem; line-height: 1.2; max-height: 2.4em; }
+    .product-name { font-size: 0.8rem; line-height: 1.3; }
     .price { font-size: 1.05rem; }
   }
 `;

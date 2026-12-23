@@ -165,8 +165,20 @@ const ProductCard = styled(motion.div)`
 `;
 
 const CardHeader = styled.div` padding: 1.25rem 1rem 0.5rem; `;
-const CardTitle = styled.h3` font-size: 1.15rem; margin: 0; color: #0f172a; font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; `;
-const CardCode = styled.div` font-size: 0.85rem; color: #64748b; font-family: monospace; letter-spacing: 0.05em; margin-top: 4px; `;
+const CardTitle = styled.h3`
+  font-size: 1.05rem;
+  margin: 0;
+  color: #0f172a;
+  font-weight: 700;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-word;
+`;
+const CardCode = styled.div` font-size: 0.85rem; color: #64748b; font-family: monospace; letter-spacing: 0.05em; margin-top: 6px; `;
 
 const CardBody = styled.div` padding: 0.5rem 1rem 1.25rem; display: flex; flex-wrap: wrap; gap: 0.5rem; `;
 const InfoTag = styled.div`
@@ -205,17 +217,57 @@ const ActionButton = styled.button`
 const ModalOverlay = styled(motion.div)`
   position: fixed; top: 0; left: 0; width: 100%; height: 100%;
   background: rgba(15, 23, 42, 0.5); z-index: 50;
-  display: flex; align-items: center; justify-content: center; padding: 0.75rem;
+  display: flex; align-items: center; justify-content: center; padding: 1.5rem 1rem;
   backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-  overflow: hidden;
+  overflow-y: auto;
+  box-sizing: border-box;
 `;
 const ModalContent = styled.div`
   background: white; width: 100%; max-width: ${p => p.$large ? '900px' : '700px'};
-  border-radius: 20px; padding: 1.75rem;
-  max-height: 92vh; overflow-y: auto; overflow-x: hidden;
+  border-radius: 20px; padding: 2rem 1.75rem 1.75rem;
+  max-height: 90vh; overflow-y: auto; overflow-x: hidden;
   box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.3);
   box-sizing: border-box;
-  @media(max-width: 640px) { padding: 1.25rem; border-radius: 16px; max-width: 100%; }
+  @media(max-width: 640px) { padding: 1.5rem 1.25rem 1.25rem; border-radius: 16px; max-width: 100%; }
+`;
+const ProductModalShell = styled.div`
+  background: white; width: 100%; max-width: ${p => p.$maxWidth || '620px'};
+  border-radius: 20px;
+  max-height: 90vh;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.3);
+  box-sizing: border-box;
+  @media(max-width: 640px) { border-radius: 16px; max-width: 100%; }
+`;
+const ProductModalHeader = styled.div`
+  padding: 1.5rem 1.75rem 1.1rem;
+  border-bottom: 1px solid #f1f5f9;
+  background: #ffffff;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  flex-shrink: 0;
+  @media(max-width: 640px) { padding: 1.25rem 1.25rem 0.9rem; }
+`;
+const ProductModalBody = styled.div`
+  padding: 1.25rem 1.75rem 1.5rem;
+  overflow-y: auto; overflow-x: hidden;
+  flex: 1;
+  min-height: 0;
+  @media(max-width: 640px) { padding: 1rem 1.25rem 1.25rem; }
+`;
+const ProductModalFooter = styled.div`
+  display: flex; justify-content: flex-end; gap: 0.75rem;
+  padding: 1rem 1.75rem 1.25rem;
+  border-top: 1px solid #f1f5f9;
+  background: #f8fafc;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  @media(max-width: 640px) { padding: 0.9rem 1.25rem 1.1rem; }
+`;
+const ModalWarning = styled.div`
+  background: #fffbeb; color: #92400e; padding: 12px 14px; border-radius: 12px;
+  margin-bottom: 1.1rem; border: 1.5px solid #f59e0b; font-size: 0.85rem;
+  display: flex; flex-direction: column; gap: 8px; line-height: 1.45;
 `;
 const ModalTitle = styled.h2`
   margin-top: 0; color: #0f172a; margin-bottom: 1.25rem; font-size: 1.35rem;
@@ -1372,6 +1424,11 @@ const CreateProductModal = ({ isOpen, onClose, onSave, categories, providers, al
   });
   const [profitPercentage, setProfitPercentage] = useState('');
   const [modalError, setModalError] = useState('');
+  const [confirmMayoreoLoss, setConfirmMayoreoLoss] = useState(false);
+
+  const costNum = parseFloat(formData.costo);
+  const mayoreoNum = parseFloat(formData.mayoreo);
+  const isMayoreoBelowCost = !isNaN(costNum) && costNum > 0 && !isNaN(mayoreoNum) && mayoreoNum > 0 && mayoreoNum < costNum;
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -1380,6 +1437,9 @@ const CreateProductModal = ({ isOpen, onClose, onSave, categories, providers, al
       const cost = parseFloat(next.costo);
       const price = parseFloat(next.venta);
       setProfitPercentage(cost > 0 && price > 0 ? (((price - cost) / cost * 100).toFixed(2)) : '');
+    }
+    if (name === 'costo' || name === 'mayoreo') {
+      setConfirmMayoreoLoss(false);
     }
     setFormData(next);
     setModalError('');
@@ -1409,12 +1469,14 @@ const CreateProductModal = ({ isOpen, onClose, onSave, categories, providers, al
 
     const cost = parseFloat(f.costo), price = parseFloat(f.venta), wholesale = f.mayoreo ? parseFloat(f.mayoreo) : null;
     const stock = parseInt(f.existencia, 10);
-    const minStock = f.minimo ? parseInt(f.minimo, 10) : null;
-    const maxStock = f.maximo ? parseInt(f.maximo, 10) : null;
     if ([cost, price, stock].some(isNaN)) { setModalError('Costo, Venta y Existencia deben ser números válidos.'); return; }
     if (f.mayoreo && isNaN(wholesale)) { setModalError('Precio Mayoreo debe ser un número válido o estar vacío.'); return; }
     if (cost < 0 || price < 0 || stock < 0) { setModalError('Precios y cantidades no pueden ser negativos.'); return; }
     if (price < cost) { setModalError('El precio de venta no puede ser menor que el costo.'); return; }
+    if (wholesale !== null && wholesale > 0 && wholesale < cost && !confirmMayoreoLoss) {
+      setModalError(`⚠️ El Precio Mayoreo (C$ ${wholesale.toFixed(2)}) es menor que el Costo (C$ ${cost.toFixed(2)}). Marca la casilla de confirmación si realmente deseas guardar con pérdida.`);
+      return;
+    }
 
     const rawList = Array.isArray(allProductsRaw) ? allProductsRaw : [];
     const duplicate = rawList.find(p =>
@@ -1429,7 +1491,8 @@ const CreateProductModal = ({ isOpen, onClose, onSave, categories, providers, al
     onSave({
       ...f,
       mayoreo: f.mayoreo || null, minimo: f.minimo || null, maximo: f.maximo || null,
-      id_categoria: f.id_categoria || null, id_proveedor: f.id_proveedor || null
+      id_categoria: f.id_categoria || null, id_proveedor: f.id_proveedor || null,
+      confirmar_perdida_mayoreo: confirmMayoreoLoss
     });
   };
 
@@ -1437,38 +1500,73 @@ const CreateProductModal = ({ isOpen, onClose, onSave, categories, providers, al
 
   return (
     <ModalOverlay onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-      <motion.div initial={{ y: -50, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 50, opacity: 0 }} style={{ width: '100%', maxWidth: '700px' }}>
-        <ModalContent as="div" onClick={(e) => e.stopPropagation()}>
-          <form onSubmit={handleSubmit}>
-            <ModalTitle>Crear Nuevo Producto</ModalTitle>
-            {modalError && <ModalError>{modalError}</ModalError>}
+      <motion.div initial={{ y: -30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }} style={{ width: '100%', maxWidth: '700px', margin: 'auto' }}>
+        <ProductModalShell $maxWidth="700px" onClick={(e) => e.stopPropagation()}>
+          <ProductModalHeader>
+            <ModalTitle style={{ marginBottom: 0 }}>Crear Nuevo Producto</ModalTitle>
+            <button type="button" onClick={onClose} style={{ background: '#f1f5f9', border: 'none', borderRadius: '10px', width: 34, height: 34, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#475569' }}>
+              <FaTimes />
+            </button>
+          </ProductModalHeader>
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+            <ProductModalBody>
+              {modalError && <ModalError><FaExclamationTriangle style={{ flexShrink: 0 }} /> {modalError}</ModalError>}
+              {isMayoreoBelowCost && (
+                <ModalWarning>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontWeight: 700 }}>
+                    <FaExclamationTriangle style={{ marginTop: 2, flexShrink: 0, color: '#d97706' }} />
+                    <span>
+                      Advertencia de venta con pérdida: El Precio Mayoreo (C$ {mayoreoNum.toFixed(2)}) es menor al Costo (C$ {costNum.toFixed(2)}). Pérdida estimada: C$ {(costNum - mayoreoNum).toFixed(2)} por unidad.
+                    </span>
+                  </div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 600, color: '#78350f' }}>
+                    <input
+                      type="checkbox"
+                      checked={confirmMayoreoLoss}
+                      onChange={(e) => { setConfirmMayoreoLoss(e.target.checked); setModalError(''); }}
+                    />
+                    Confirmo que revisé el monto y deseo guardar este Precio Mayoreo por debajo del costo
+                  </label>
+                </ModalWarning>
+              )}
 
-            {/* Image Upload Section */}
-            <ImageUpload currentImage={formData.imagen} onImageChange={handleImageChange} />
+              {/* Image Upload Section */}
+              <ImageUpload currentImage={formData.imagen} onImageChange={handleImageChange} />
 
-            <InputGrid>
-              <FormGroup><Label>Código</Label><Input name="codigo" value={formData.codigo} onChange={handleInputChange} required /></FormGroup>
-              <FormGroup><Label>Nombre</Label><Input name="nombre" value={formData.nombre} onChange={handleInputChange} required /></FormGroup>
-              <FormGroup><Label>Costo (C$)</Label><Input type="number" step="0.01" name="costo" value={formData.costo} onChange={handleInputChange} required /></FormGroup>
-              <FormGroup><Label>% Ganancia</Label><Input type="number" step="0.01" value={profitPercentage} onChange={handlePercentageChange} placeholder="ej: 50" /></FormGroup>
-              <FormGroup><Label>Precio Venta (C$)</Label><Input type="number" step="0.01" name="venta" value={formData.venta} onChange={handleInputChange} required /></FormGroup>
-              <FormGroup><Label>Precio Mayoreo (C$)</Label><Input type="number" step="0.01" name="mayoreo" value={formData.mayoreo} onChange={handleInputChange} /></FormGroup>
-              <FormGroup><Label>Existencia Inicial</Label><Input type="number" inputMode="numeric" pattern="[0-9]*" name="existencia" value={formData.existencia} onChange={handleInputChange} required /></FormGroup>
-              <FormGroup><Label>Stock Mínimo</Label><Input type="number" inputMode="numeric" pattern="[0-9]*" name="minimo" value={formData.minimo} onChange={handleInputChange} /></FormGroup>
-              <FormGroup><Label>Stock Máximo</Label><Input type="number" inputMode="numeric" pattern="[0-9]*" name="maximo" value={formData.maximo} onChange={handleInputChange} /></FormGroup>
-              <FormGroup><Label>Descripción</Label><Input name="descripcion" value={formData.descripcion} onChange={handleInputChange} placeholder="Detalles del producto" /></FormGroup>
-              <FormGroup><Label>Categoría</Label><Select name="id_categoria" value={formData.id_categoria} onChange={handleInputChange}><option value="">-- Sin Categoría --</option>{(Array.isArray(categories) ? categories : []).map(c => <option key={c.id_categoria} value={c.id_categoria}>{c.nombre}</option>)}</Select></FormGroup>
-              <FormGroup><Label>Proveedor</Label><Select name="id_proveedor" value={formData.id_proveedor} onChange={handleInputChange}><option value="">-- Sin Proveedor --</option>{(Array.isArray(providers) ? providers : []).map(p => <option key={p.id_proveedor} value={p.id_proveedor}>{p.nombre}</option>)}</Select></FormGroup>
-              <FormGroup><Label>Tipo de Venta</Label><Select name="tipo_venta" value={formData.tipo_venta} onChange={handleInputChange}><option value="Unidad">Unidad</option><option value="Juego">Juego</option><option value="Kit">Kit</option></Select></FormGroup>
-            </InputGrid>
-            <ModalActions>
+              <InputGrid>
+                <FormGroup><Label>Código</Label><Input name="codigo" value={formData.codigo} onChange={handleInputChange} required /></FormGroup>
+                <FormGroup><Label>Nombre</Label><Input name="nombre" value={formData.nombre} onChange={handleInputChange} required /></FormGroup>
+                <FormGroup><Label>Costo (C$)</Label><Input type="number" step="0.01" name="costo" value={formData.costo} onChange={handleInputChange} required /></FormGroup>
+                <FormGroup><Label>% Ganancia</Label><Input type="number" step="0.01" value={profitPercentage} onChange={handlePercentageChange} placeholder="ej: 50" /></FormGroup>
+                <FormGroup><Label>Precio Venta (C$)</Label><Input type="number" step="0.01" name="venta" value={formData.venta} onChange={handleInputChange} required /></FormGroup>
+                <FormGroup>
+                  <Label>Precio Mayoreo (C$)</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    name="mayoreo"
+                    value={formData.mayoreo}
+                    onChange={handleInputChange}
+                    style={isMayoreoBelowCost ? { borderColor: '#f59e0b', backgroundColor: '#fffbeb' } : undefined}
+                  />
+                </FormGroup>
+                <FormGroup><Label>Existencia Inicial</Label><Input type="number" inputMode="numeric" pattern="[0-9]*" name="existencia" value={formData.existencia} onChange={handleInputChange} required /></FormGroup>
+                <FormGroup><Label>Stock Mínimo</Label><Input type="number" inputMode="numeric" pattern="[0-9]*" name="minimo" value={formData.minimo} onChange={handleInputChange} /></FormGroup>
+                <FormGroup><Label>Stock Máximo</Label><Input type="number" inputMode="numeric" pattern="[0-9]*" name="maximo" value={formData.maximo} onChange={handleInputChange} /></FormGroup>
+                <FormGroup><Label>Descripción</Label><Input name="descripcion" value={formData.descripcion} onChange={handleInputChange} placeholder="Detalles del producto" /></FormGroup>
+                <FormGroup><Label>Categoría</Label><Select name="id_categoria" value={formData.id_categoria} onChange={handleInputChange}><option value="">-- Sin Categoría --</option>{(Array.isArray(categories) ? categories : []).map(c => <option key={c.id_categoria} value={c.id_categoria}>{c.nombre}</option>)}</Select></FormGroup>
+                <FormGroup><Label>Proveedor</Label><Select name="id_proveedor" value={formData.id_proveedor} onChange={handleInputChange}><option value="">-- Sin Proveedor --</option>{(Array.isArray(providers) ? providers : []).map(p => <option key={p.id_proveedor} value={p.id_proveedor}>{p.nombre}</option>)}</Select></FormGroup>
+                <FormGroup><Label>Tipo de Venta</Label><Select name="tipo_venta" value={formData.tipo_venta} onChange={handleInputChange}><option value="Unidad">Unidad</option><option value="Juego">Juego</option><option value="Kit">Kit</option></Select></FormGroup>
+              </InputGrid>
+            </ProductModalBody>
+            <ProductModalFooter>
               <CancelButton type="button" onClick={onClose}>Cancelar</CancelButton>
               <SaveButton type="submit">Crear Producto</SaveButton>
-            </ModalActions>
-          </form >
-        </ModalContent >
-      </motion.div >
-    </ModalOverlay >
+            </ProductModalFooter>
+          </form>
+        </ProductModalShell>
+      </motion.div>
+    </ModalOverlay>
   );
 };
 
@@ -1479,6 +1577,7 @@ const EditProductModal = ({ isOpen, onClose, onSave, productToEdit, categories, 
   const [formData, setFormData] = useState({});
   const [profitPercentage, setProfitPercentage] = useState('');
   const [modalError, setModalError] = useState('');
+  const [confirmMayoreoLoss, setConfirmMayoreoLoss] = useState(false);
 
   useEffect(() => {
     if (productToEdit) {
@@ -1496,8 +1595,13 @@ const EditProductModal = ({ isOpen, onClose, onSave, productToEdit, categories, 
       const price = parseFloat(productToEdit.venta);
       setProfitPercentage(cost > 0 && price > 0 ? (((price - cost) / cost * 100).toFixed(2)) : '');
       setModalError('');
+      setConfirmMayoreoLoss(false);
     }
   }, [productToEdit]);
+
+  const costNum = parseFloat(formData.costo);
+  const mayoreoNum = parseFloat(formData.mayoreo);
+  const isMayoreoBelowCost = !isNaN(costNum) && costNum > 0 && !isNaN(mayoreoNum) && mayoreoNum > 0 && mayoreoNum < costNum;
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -1507,6 +1611,9 @@ const EditProductModal = ({ isOpen, onClose, onSave, productToEdit, categories, 
       const cost = parseFloat(next.costo);
       const price = parseFloat(next.venta);
       setProfitPercentage(cost > 0 && price > 0 ? (((price - cost) / cost * 100).toFixed(2)) : '');
+    }
+    if (name === 'costo' || name === 'mayoreo') {
+      setConfirmMayoreoLoss(false);
     }
     setFormData(next);
     setModalError('');
@@ -1529,7 +1636,15 @@ const EditProductModal = ({ isOpen, onClose, onSave, productToEdit, categories, 
     const f = formData;
 
     if (!f.codigo || !f.nombre || !f.costo || !f.venta) { setModalError('Código, Nombre, Costo y Venta son obligatorios.'); return; }
-    if (parseFloat(f.venta) < parseFloat(f.costo)) { setModalError('El precio de venta no puede ser menor que el costo.'); return; }
+    const cost = parseFloat(f.costo);
+    const price = parseFloat(f.venta);
+    const wholesale = f.mayoreo !== '' && f.mayoreo !== null && f.mayoreo !== undefined ? parseFloat(f.mayoreo) : null;
+
+    if (price < cost) { setModalError('El precio de venta no puede ser menor que el costo.'); return; }
+    if (wholesale !== null && !isNaN(wholesale) && wholesale > 0 && wholesale < cost && !confirmMayoreoLoss) {
+      setModalError(`⚠️ El Precio Mayoreo (C$ ${wholesale.toFixed(2)}) es menor que el Costo (C$ ${cost.toFixed(2)}). Marca la casilla de confirmación si realmente deseas guardar con pérdida.`);
+      return;
+    }
 
     const duplicate = allProductsRaw.find(p =>
       (p.id_producto !== productToEdit.id_producto) &&
@@ -1537,7 +1652,18 @@ const EditProductModal = ({ isOpen, onClose, onSave, productToEdit, categories, 
     );
     if (duplicate) { setModalError(`Ya existe otro producto con ese código o nombre.`); return; }
 
-    const { existencia, ...payload } = { ...f, mayoreo: f.mayoreo || null, minimo: f.minimo || null, maximo: f.maximo || null, id_categoria: f.id_categoria || null, id_proveedor: f.id_proveedor || null };
+    const { existencia, __fmt, q, qStarts, ...cleanFields } = f;
+    const payload = {
+      ...cleanFields,
+      mayoreo: f.mayoreo || null,
+      mayorista: f.catalogo_mayorista ? (f.mayorista || null) : null,
+      sync_mayorista: true,
+      confirmar_perdida_mayoreo: confirmMayoreoLoss,
+      minimo: f.minimo || null,
+      maximo: f.maximo || null,
+      id_categoria: f.id_categoria || null,
+      id_proveedor: f.id_proveedor || null
+    };
     onSave(payload, productToEdit.id_producto);
   };
 
@@ -1545,36 +1671,71 @@ const EditProductModal = ({ isOpen, onClose, onSave, productToEdit, categories, 
 
   return (
     <ModalOverlay onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-      <motion.div initial={{ y: -50, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 50, opacity: 0 }} style={{ width: '100%', maxWidth: '550px' }}>
-        <ModalContent as="div" onClick={(e) => e.stopPropagation()}>
-          <form onSubmit={handleSubmit}>
-            <ModalTitle>Editar Producto</ModalTitle>
-            {modalError && <ModalError>{modalError}</ModalError>}
+      <motion.div initial={{ y: -30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }} style={{ width: '100%', maxWidth: '620px', margin: 'auto' }}>
+        <ProductModalShell $maxWidth="620px" onClick={(e) => e.stopPropagation()}>
+          <ProductModalHeader>
+            <ModalTitle style={{ marginBottom: 0 }}>Editar Producto</ModalTitle>
+            <button type="button" onClick={onClose} style={{ background: '#f1f5f9', border: 'none', borderRadius: '10px', width: 34, height: 34, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#475569' }}>
+              <FaTimes />
+            </button>
+          </ProductModalHeader>
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+            <ProductModalBody>
+              {modalError && <ModalError><FaExclamationTriangle style={{ flexShrink: 0 }} /> {modalError}</ModalError>}
+              {isMayoreoBelowCost && (
+                <ModalWarning>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontWeight: 700 }}>
+                    <FaExclamationTriangle style={{ marginTop: 2, flexShrink: 0, color: '#d97706' }} />
+                    <span>
+                      Advertencia de venta con pérdida: El Precio Mayoreo (C$ {mayoreoNum.toFixed(2)}) es menor al Costo (C$ {costNum.toFixed(2)}). Pérdida estimada: C$ {(costNum - mayoreoNum).toFixed(2)} por unidad.
+                    </span>
+                  </div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 600, color: '#78350f' }}>
+                    <input
+                      type="checkbox"
+                      checked={confirmMayoreoLoss}
+                      onChange={(e) => { setConfirmMayoreoLoss(e.target.checked); setModalError(''); }}
+                    />
+                    Confirmo que revisé el monto y deseo guardar este Precio Mayoreo por debajo del costo
+                  </label>
+                </ModalWarning>
+              )}
 
-            {/* Image Upload Section */}
-            <ImageUpload currentImage={formData.imagen} onImageChange={handleImageChange} />
+              {/* Image Upload Section */}
+              <ImageUpload currentImage={formData.imagen} onImageChange={handleImageChange} />
 
-            <InputGrid>
-              <FormGroup><Label>Código</Label><Input name="codigo" value={formData.codigo || ''} onChange={handleInputChange} required /></FormGroup>
-              <FormGroup><Label>Nombre</Label><Input name="nombre" value={formData.nombre || ''} onChange={handleInputChange} required /></FormGroup>
-              <FormGroup><Label>Costo (C$)</Label><Input type="number" step="0.01" name="costo" value={formData.costo || ''} onChange={handleInputChange} required /></FormGroup>
-              <FormGroup><Label>% Ganancia</Label><Input type="number" step="0.01" value={profitPercentage || ''} onChange={handlePercentageChange} placeholder="ej: 50" /></FormGroup>
-              <FormGroup><Label>Precio Venta (C$)</Label><Input type="number" step="0.01" name="venta" value={formData.venta || ''} onChange={handleInputChange} required /></FormGroup>
-              <FormGroup><Label>Precio Mayoreo (C$)</Label><Input type="number" step="0.01" name="mayoreo" value={formData.mayoreo || ''} onChange={handleInputChange} /></FormGroup>
-              <FormGroup><Label>Existencia</Label><Input name="existencia" value={formData.existencia || ''} disabled style={{ backgroundColor: '#f0f0f0' }} /><small style={{ marginTop: '5px', color: '#dc3545', fontWeight: 'bold' }}>¡Ajustar solo con el botón de stock!</small></FormGroup>
-              <FormGroup><Label>Stock Mínimo</Label><Input type="number" inputMode="numeric" pattern="[0-9]*" name="minimo" value={formData.minimo || ''} onChange={handleInputChange} /></FormGroup>
-              <FormGroup><Label>Stock Máximo</Label><Input type="number" inputMode="numeric" pattern="[0-9]*" name="maximo" value={formData.maximo || ''} onChange={handleInputChange} /></FormGroup>
-              <FormGroup><Label>Descripción</Label><Input name="descripcion" value={formData.descripcion || ''} onChange={handleInputChange} placeholder="Detalles del producto" /></FormGroup>
-              <FormGroup><Label>Categoría</Label><Select name="id_categoria" value={formData.id_categoria || ''} onChange={handleInputChange}><option value="">-- Sin Categoría --</option>{(Array.isArray(categories) ? categories : []).map(c => <option key={c.id_categoria} value={c.id_categoria}>{c.nombre}</option>)}</Select></FormGroup>
-              <FormGroup><Label>Proveedor</Label><Select name="id_proveedor" value={formData.id_proveedor || ''} onChange={handleInputChange}><option value="">-- Sin Proveedor --</option>{(Array.isArray(providers) ? providers : []).map(p => <option key={p.id_proveedor} value={p.id_proveedor}>{p.nombre}</option>)}</Select></FormGroup>
-              <FormGroup><Label>Tipo de Venta</Label><Select name="tipo_venta" value={formData.tipo_venta || 'Unidad'} onChange={handleInputChange}><option value="Unidad">Unidad</option><option value="Juego">Juego</option><option value="Kit">Kit</option></Select></FormGroup>
-            </InputGrid>
-            <ModalActions>
+              <InputGrid>
+                <FormGroup><Label>Código</Label><Input name="codigo" value={formData.codigo || ''} onChange={handleInputChange} required /></FormGroup>
+                <FormGroup><Label>Nombre</Label><Input name="nombre" value={formData.nombre || ''} onChange={handleInputChange} required /></FormGroup>
+                <FormGroup><Label>Costo (C$)</Label><Input type="number" step="0.01" name="costo" value={formData.costo || ''} onChange={handleInputChange} required /></FormGroup>
+                <FormGroup><Label>% Ganancia</Label><Input type="number" step="0.01" value={profitPercentage || ''} onChange={handlePercentageChange} placeholder="ej: 50" /></FormGroup>
+                <FormGroup><Label>Precio Venta (C$)</Label><Input type="number" step="0.01" name="venta" value={formData.venta || ''} onChange={handleInputChange} required /></FormGroup>
+                <FormGroup>
+                  <Label>Precio Mayoreo (C$)</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    name="mayoreo"
+                    value={formData.mayoreo || ''}
+                    onChange={handleInputChange}
+                    style={isMayoreoBelowCost ? { borderColor: '#f59e0b', backgroundColor: '#fffbeb' } : undefined}
+                  />
+                </FormGroup>
+                <FormGroup><Label>Existencia</Label><Input name="existencia" value={formData.existencia || ''} disabled style={{ backgroundColor: '#f0f0f0' }} /><small style={{ marginTop: '5px', color: '#dc3545', fontWeight: 'bold' }}>¡Ajustar solo con el botón de stock!</small></FormGroup>
+                <FormGroup><Label>Stock Mínimo</Label><Input type="number" inputMode="numeric" pattern="[0-9]*" name="minimo" value={formData.minimo || ''} onChange={handleInputChange} /></FormGroup>
+                <FormGroup><Label>Stock Máximo</Label><Input type="number" inputMode="numeric" pattern="[0-9]*" name="maximo" value={formData.maximo || ''} onChange={handleInputChange} /></FormGroup>
+                <FormGroup><Label>Descripción</Label><Input name="descripcion" value={formData.descripcion || ''} onChange={handleInputChange} placeholder="Detalles del producto" /></FormGroup>
+                <FormGroup><Label>Categoría</Label><Select name="id_categoria" value={formData.id_categoria || ''} onChange={handleInputChange}><option value="">-- Sin Categoría --</option>{(Array.isArray(categories) ? categories : []).map(c => <option key={c.id_categoria} value={c.id_categoria}>{c.nombre}</option>)}</Select></FormGroup>
+                <FormGroup><Label>Proveedor</Label><Select name="id_proveedor" value={formData.id_proveedor || ''} onChange={handleInputChange}><option value="">-- Sin Proveedor --</option>{(Array.isArray(providers) ? providers : []).map(p => <option key={p.id_proveedor} value={p.id_proveedor}>{p.nombre}</option>)}</Select></FormGroup>
+                <FormGroup><Label>Tipo de Venta</Label><Select name="tipo_venta" value={formData.tipo_venta || 'Unidad'} onChange={handleInputChange}><option value="Unidad">Unidad</option><option value="Juego">Juego</option><option value="Kit">Kit</option></Select></FormGroup>
+              </InputGrid>
+            </ProductModalBody>
+            <ProductModalFooter>
               <CancelButton type="button" onClick={onClose}>Cancelar</CancelButton>
               <SaveButton type="submit">Guardar Cambios</SaveButton>
-            </ModalActions>
+            </ProductModalFooter>
           </form>
-        </ModalContent>
+        </ProductModalShell>
       </motion.div>
     </ModalOverlay>
   );
@@ -1585,7 +1746,7 @@ const EditProductModal = ({ isOpen, onClose, onSave, productToEdit, categories, 
   COMPONENTE PRINCIPAL: InventoryManagement
 ===================================== */
 const InventoryManagement = () => {
-  const { globalReservations, socket, hasPermission, requireActionPermission } = useAuth();
+  const { globalReservations, socket, hasPermission, requireActionPermission, refreshProducts } = useAuth();
   const canCreate = hasPermission('inventario.crear');
   const canEdit = hasPermission('inventario.editar');
   const canDelete = hasPermission('inventario.eliminar');
@@ -1675,12 +1836,14 @@ const InventoryManagement = () => {
         const qStarts = [norm(nombre), norm(codigo)];
         const costoNum = Number(p.costo || 0);
         const ventaNum = Number(p.venta || 0);
+        const mayoreoNum = Number(p.mayoreo || 0);
         const existenciaNum = Number(p.existencia || 0);
         return {
           ...p,
           __fmt: {
             costo: `C$${costoNum.toFixed(2)}`,
             venta: `C$${ventaNum.toFixed(2)}`,
+            mayoreo: mayoreoNum > 0 ? `C$${mayoreoNum.toFixed(2)}` : null,
             costoTotal: `C$${(costoNum * existenciaNum).toFixed(2)}`
           },
           q,
@@ -1808,7 +1971,7 @@ const InventoryManagement = () => {
       audioSuccess.currentTime = 0;
       audioSuccess.play().catch(e => console.warn(e));
       showAlert({ title: '✅ Éxito', message: 'Producto creado correctamente.' });
-      await fetchData();
+      await Promise.all([fetchData(), refreshProducts?.()]);
     } catch (err) {
       console.error('CLIENT CREATE ERROR:', err);
       audioError.currentTime = 0;
@@ -1828,7 +1991,7 @@ const InventoryManagement = () => {
       audioSuccess.currentTime = 0;
       audioSuccess.play().catch(e => console.warn(e));
       showAlert({ title: '✅ Éxito', message: 'Producto actualizado correctamente.' });
-      await fetchData();
+      await Promise.all([fetchData(), refreshProducts?.()]);
     } catch (err) {
       console.error('CLIENT UPDATE ERROR:', err);
       audioError.currentTime = 0;
@@ -2077,6 +2240,12 @@ const InventoryManagement = () => {
               <CardBody>
                 {canViewCosts && <InfoTag><span>Costo</span><strong>{p.__fmt.costo}</strong></InfoTag>}
                 <InfoTag><span>Venta</span><strong>{p.__fmt.venta}</strong></InfoTag>
+                {p.__fmt.mayoreo && (
+                  <InfoTag style={{ borderColor: '#bbf7d0', background: '#f0fdf4' }}>
+                    <span style={{ color: '#15803d' }}>Mayoreo</span>
+                    <strong style={{ color: '#15803d' }}>{p.__fmt.mayoreo}</strong>
+                  </InfoTag>
+                )}
                 {(() => {
                   const reservado = Number(globalReservations?.totalByProduct?.[p.id_producto] || 0);
                   return (
