@@ -1367,8 +1367,332 @@ const deletePromotion = async (req, res) => {
   }
 };
 
+// =========================================================================
+// 6. DASHBOARD EJECUTIVO Y REPORTES DE RENTABILIDAD MAYORISTA
+//    (100% aislado: NUNCA consulta ni modifica productos.venta)
+// =========================================================================
+
+const getWholesaleDashboard = async (req, res) => {
+  try {
+    const [[monthKpi]] = await db.query(`
+      SELECT
+        COALESCE(SUM(CASE WHEN tipo_documento = 'FACTURA' AND estado = 'CONFIRMADA' THEN total ELSE 0 END), 0) AS ventas_mes,
+        COALESCE(SUM(CASE WHEN tipo_documento = 'FACTURA' AND estado = 'CONFIRMADA' THEN costo_total ELSE 0 END), 0) AS costo_mes,
+        COALESCE(SUM(CASE WHEN tipo_documento = 'FACTURA' AND estado = 'CONFIRMADA' THEN ganancia_total ELSE 0 END), 0) AS ganancia_mes,
+        COALESCE(SUM(CASE WHEN tipo_documento = 'FACTURA' AND estado = 'CONFIRMADA' THEN 1 ELSE 0 END), 0) AS facturas_mes,
+        COALESCE(SUM(CASE WHEN tipo_documento = 'PROFORMA' AND estado = 'PENDIENTE' THEN 1 ELSE 0 END), 0) AS proformas_pendientes_mes
+      FROM ventas_mayoristas
+      WHERE YEAR(fecha) = YEAR(CURDATE()) AND MONTH(fecha) = MONTH(CURDATE())
+    `);
+
+    const [[pendingProformas]] = await db.query(`
+      SELECT
+        COUNT(*) AS total_proformas_pendientes,
+        COALESCE(SUM(total), 0) AS monto_proformas_pendientes
+      FROM ventas_mayoristas
+      WHERE tipo_documento = 'PROFORMA' AND estado = 'PENDIENTE'
+    `);
+
+    const [[catalogStats]] = await db.query(`
+      SELECT
+        COUNT(*) AS total_productos,
+        SUM(CASE WHEN catalogo_mayorista = 1 THEN 1 ELSE 0 END) AS productos_activos,
+        SUM(CASE WHEN catalogo_mayorista = 1 AND existencia > 0 THEN 1 ELSE 0 END) AS productos_activos_con_stock
+      FROM productos
+    `);
+
+    const [[clientStats]] = await db.query(`
+      SELECT
+        COUNT(*) AS total_clientes,
+        SUM(CASE WHEN activo = 1 THEN 1 ELSE 0 END) AS clientes_activos,
+        SUM(CASE WHEN activo = 1 AND nivel_precio = 'A' THEN 1 ELSE 0 END) AS clientes_a,
+        SUM(CASE WHEN activo = 1 AND nivel_precio = 'B' THEN 1 ELSE 0 END) AS clientes_b,
+        SUM(CASE WHEN activo = 1 AND nivel_precio = 'C' THEN 1 ELSE 0 END) AS clientes_c
+      FROM clientes_mayoristas
+    `);
+
+    const [[routeStats]] = await db.query(`
+      SELECT COUNT(*) AS total_rutas, SUM(CASE WHEN activa = 1 THEN 1 ELSE 0 END) AS rutas_activas
+      FROM rutas_mayoristas
+    `);
+
+    const [topClients] = await db.query(`
+      SELECT
+        c.id_cliente_mayorista,
+        c.nombre_negocio,
+        c.contacto,
+        c.nivel_precio,
+        r.nombre AS ruta_nombre,
+        COUNT(v.id_venta_mayorista) AS total_facturas,
+        COALESCE(SUM(v.total), 0) AS total_comprado,
+        COALESCE(SUM(v.ganancia_total), 0) AS ganancia_generada
+      FROM clientes_mayoristas c
+      LEFT JOIN rutas_mayoristas r ON r.id_ruta = c.id_ruta
+      LEFT JOIN ventas_mayoristas v
+        ON v.id_cliente_mayorista = c.id_cliente_mayorista
+        AND v.tipo_documento = 'FACTURA'
+        AND v.estado = 'CONFIRMADA'
+      GROUP BY c.id_cliente_mayorista, c.nombre_negocio, c.contacto, c.nivel_precio, r.nombre
+      ORDER BY total_comprado DESC, c.nombre_negocio ASC
+      LIMIT 5
+    `);
+
+    const [topRoutes] = await db.query(`
+      SELECT
+        r.id_ruta,
+        r.nombre,
+        r.zona,
+        r.dias_visita,
+        r.encargado,
+        r.activa,
+        (SELECT COUNT(*) FROM clientes_mayoristas cm WHERE cm.id_ruta = r.id_ruta AND cm.activo = 1) AS total_clientes,
+        COALESCE(SUM(CASE WHEN v.tipo_documento = 'FACTURA' AND v.estado = 'CONFIRMADA' THEN v.total ELSE 0 END), 0) AS total_vendido,
+        COALESCE(SUM(CASE WHEN v.tipo_documento = 'FACTURA' AND v.estado = 'CONFIRMADA' THEN v.ganancia_total ELSE 0 END), 0) AS ganancia_ruta,
+        COALESCE(SUM(CASE WHEN v.tipo_documento = 'FACTURA' AND v.estado = 'CONFIRMADA' THEN 1 ELSE 0 END), 0) AS facturas_ruta
+      FROM rutas_mayoristas r
+      LEFT JOIN ventas_mayoristas v ON v.id_ruta = r.id_ruta
+      GROUP BY r.id_ruta, r.nombre, r.zona, r.dias_visita, r.encargado, r.activa
+      ORDER BY total_vendido DESC, r.nombre ASC
+    `);
+
+    const [recentSales] = await db.query(`
+      SELECT
+        v.id_venta_mayorista,
+        v.codigo_doc,
+        v.tipo_documento,
+        v.estado,
+        v.nivel_precio,
+        v.total,
+        v.ganancia_total,
+        v.fecha,
+        c.nombre_negocio AS cliente_nombre,
+        r.nombre AS ruta_nombre
+      FROM ventas_mayoristas v
+      INNER JOIN clientes_mayoristas c ON c.id_cliente_mayorista = v.id_cliente_mayorista
+      LEFT JOIN rutas_mayoristas r ON r.id_ruta = v.id_ruta
+      ORDER BY v.fecha DESC
+      LIMIT 8
+    `);
+
+    const ventasMes = Number(monthKpi?.ventas_mes || 0);
+    const gananciaMes = Number(monthKpi?.ganancia_mes || 0);
+    const margenMes = ventasMes > 0 ? Number(((gananciaMes / ventasMes) * 100).toFixed(2)) : 0;
+
+    res.json({
+      kpis: {
+        ventas_mes: ventasMes,
+        costo_mes: Number(monthKpi?.costo_mes || 0),
+        ganancia_mes: gananciaMes,
+        margen_mes: margenMes,
+        facturas_mes: Number(monthKpi?.facturas_mes || 0),
+        proformas_pendientes: Number(pendingProformas?.total_proformas_pendientes || 0),
+        monto_proformas_pendientes: Number(pendingProformas?.monto_proformas_pendientes || 0),
+        productos_activos: Number(catalogStats?.productos_activos || 0),
+        productos_activos_con_stock: Number(catalogStats?.productos_activos_con_stock || 0),
+        total_productos: Number(catalogStats?.total_productos || 0),
+        clientes_activos: Number(clientStats?.clientes_activos || 0),
+        total_clientes: Number(clientStats?.total_clientes || 0),
+        clientes_a: Number(clientStats?.clientes_a || 0),
+        clientes_b: Number(clientStats?.clientes_b || 0),
+        clientes_c: Number(clientStats?.clientes_c || 0),
+        rutas_activas: Number(routeStats?.rutas_activas || 0),
+        total_rutas: Number(routeStats?.total_rutas || 0)
+      },
+      topClients: topClients.map((c) => ({
+        ...c,
+        total_facturas: Number(c.total_facturas || 0),
+        total_comprado: Number(c.total_comprado || 0),
+        ganancia_generada: Number(c.ganancia_generada || 0)
+      })),
+      topRoutes: topRoutes.map((r) => ({
+        ...r,
+        total_clientes: Number(r.total_clientes || 0),
+        total_vendido: Number(r.total_vendido || 0),
+        ganancia_ruta: Number(r.ganancia_ruta || 0),
+        facturas_ruta: Number(r.facturas_ruta || 0)
+      })),
+      recentSales: recentSales.map((s) => ({
+        ...s,
+        total: Number(s.total || 0),
+        ganancia_total: Number(s.ganancia_total || 0)
+      }))
+    });
+  } catch (error) {
+    console.error('[Wholesale] Error en getWholesaleDashboard:', error);
+    res.status(500).json({ message: 'Error obteniendo resumen del dashboard mayorista.' });
+  }
+};
+
+const getWholesaleReports = async (req, res) => {
+  try {
+    const { from, to, id_ruta, id_cliente, nivel_precio } = req.query;
+    const where = ["v.tipo_documento = 'FACTURA'", "v.estado = 'CONFIRMADA'"];
+    const params = [];
+
+    if (from) {
+      where.push('DATE(v.fecha) >= ?');
+      params.push(from);
+    }
+    if (to) {
+      where.push('DATE(v.fecha) <= ?');
+      params.push(to);
+    }
+    if (id_ruta) {
+      where.push('v.id_ruta = ?');
+      params.push(Number(id_ruta));
+    }
+    if (id_cliente) {
+      where.push('v.id_cliente_mayorista = ?');
+      params.push(Number(id_cliente));
+    }
+    if (nivel_precio && ['A', 'B', 'C'].includes(String(nivel_precio).toUpperCase())) {
+      where.push('v.nivel_precio = ?');
+      params.push(String(nivel_precio).toUpperCase());
+    }
+
+    const whereSql = `WHERE ${where.join(' AND ')}`;
+
+    const [[summary]] = await db.query(`
+      SELECT
+        COUNT(*) AS total_facturas,
+        COALESCE(SUM(v.subtotal), 0) AS subtotal_total,
+        COALESCE(SUM(v.descuento), 0) AS descuento_total,
+        COALESCE(SUM(v.total), 0) AS ingresos_totales,
+        COALESCE(SUM(v.costo_total), 0) AS costo_total,
+        COALESCE(SUM(v.ganancia_total), 0) AS ganancia_total
+      FROM ventas_mayoristas v
+      ${whereSql}
+    `, params);
+
+    const [byTier] = await db.query(`
+      SELECT
+        v.nivel_precio,
+        COUNT(*) AS facturas,
+        COALESCE(SUM(v.total), 0) AS ingresos,
+        COALESCE(SUM(v.costo_total), 0) AS costo,
+        COALESCE(SUM(v.ganancia_total), 0) AS ganancia
+      FROM ventas_mayoristas v
+      ${whereSql}
+      GROUP BY v.nivel_precio
+      ORDER BY v.nivel_precio ASC
+    `, params);
+
+    const [byRoute] = await db.query(`
+      SELECT
+        COALESCE(r.id_ruta, 0) AS id_ruta,
+        COALESCE(r.nombre, 'Sin ruta asignada') AS ruta_nombre,
+        COALESCE(r.zona, '') AS zona,
+        COALESCE(r.encargado, '') AS encargado,
+        COUNT(*) AS facturas,
+        COALESCE(SUM(v.total), 0) AS ingresos,
+        COALESCE(SUM(v.costo_total), 0) AS costo,
+        COALESCE(SUM(v.ganancia_total), 0) AS ganancia
+      FROM ventas_mayoristas v
+      LEFT JOIN rutas_mayoristas r ON r.id_ruta = v.id_ruta
+      ${whereSql}
+      GROUP BY COALESCE(r.id_ruta, 0), COALESCE(r.nombre, 'Sin ruta asignada'), COALESCE(r.zona, ''), COALESCE(r.encargado, '')
+      ORDER BY ingresos DESC
+    `, params);
+
+    const [byClient] = await db.query(`
+      SELECT
+        c.id_cliente_mayorista,
+        c.nombre_negocio,
+        c.nivel_precio,
+        COALESCE(r.nombre, 'Sin ruta') AS ruta_nombre,
+        COUNT(*) AS facturas,
+        COALESCE(SUM(v.total), 0) AS ingresos,
+        COALESCE(SUM(v.costo_total), 0) AS costo,
+        COALESCE(SUM(v.ganancia_total), 0) AS ganancia
+      FROM ventas_mayoristas v
+      INNER JOIN clientes_mayoristas c ON c.id_cliente_mayorista = v.id_cliente_mayorista
+      LEFT JOIN rutas_mayoristas r ON r.id_ruta = v.id_ruta
+      ${whereSql}
+      GROUP BY c.id_cliente_mayorista, c.nombre_negocio, c.nivel_precio, COALESCE(r.nombre, 'Sin ruta')
+      ORDER BY ingresos DESC
+      LIMIT 30
+    `, params);
+
+    const [sales] = await db.query(`
+      SELECT
+        v.id_venta_mayorista,
+        v.codigo_doc,
+        v.fecha,
+        v.nivel_precio,
+        v.metodo_pago,
+        v.subtotal,
+        v.descuento,
+        v.total,
+        v.costo_total,
+        v.ganancia_total,
+        c.nombre_negocio AS cliente_nombre,
+        COALESCE(r.nombre, 'Sin ruta') AS ruta_nombre
+      FROM ventas_mayoristas v
+      INNER JOIN clientes_mayoristas c ON c.id_cliente_mayorista = v.id_cliente_mayorista
+      LEFT JOIN rutas_mayoristas r ON r.id_ruta = v.id_ruta
+      ${whereSql}
+      ORDER BY v.fecha DESC
+      LIMIT 150
+    `, params);
+
+    const ingresos = Number(summary?.ingresos_totales || 0);
+    const ganancia = Number(summary?.ganancia_total || 0);
+    const totalFacturas = Number(summary?.total_facturas || 0);
+
+    res.json({
+      summary: {
+        total_facturas: totalFacturas,
+        subtotal_total: Number(summary?.subtotal_total || 0),
+        descuento_total: Number(summary?.descuento_total || 0),
+        ingresos_totales: ingresos,
+        costo_total: Number(summary?.costo_total || 0),
+        ganancia_total: ganancia,
+        margen_pct: ingresos > 0 ? Number(((ganancia / ingresos) * 100).toFixed(2)) : 0,
+        ticket_promedio: totalFacturas > 0 ? Number((ingresos / totalFacturas).toFixed(2)) : 0
+      },
+      byTier: byTier.map((t) => ({
+        ...t,
+        facturas: Number(t.facturas || 0),
+        ingresos: Number(t.ingresos || 0),
+        costo: Number(t.costo || 0),
+        ganancia: Number(t.ganancia || 0),
+        margen_pct: Number(t.ingresos || 0) > 0 ? Number(((Number(t.ganancia || 0) / Number(t.ingresos || 0)) * 100).toFixed(2)) : 0
+      })),
+      byRoute: byRoute.map((r) => ({
+        ...r,
+        facturas: Number(r.facturas || 0),
+        ingresos: Number(r.ingresos || 0),
+        costo: Number(r.costo || 0),
+        ganancia: Number(r.ganancia || 0),
+        margen_pct: Number(r.ingresos || 0) > 0 ? Number(((Number(r.ganancia || 0) / Number(r.ingresos || 0)) * 100).toFixed(2)) : 0
+      })),
+      byClient: byClient.map((c) => ({
+        ...c,
+        facturas: Number(c.facturas || 0),
+        ingresos: Number(c.ingresos || 0),
+        costo: Number(c.costo || 0),
+        ganancia: Number(c.ganancia || 0),
+        margen_pct: Number(c.ingresos || 0) > 0 ? Number(((Number(c.ganancia || 0) / Number(c.ingresos || 0)) * 100).toFixed(2)) : 0
+      })),
+      sales: sales.map((s) => ({
+        ...s,
+        subtotal: Number(s.subtotal || 0),
+        descuento: Number(s.descuento || 0),
+        total: Number(s.total || 0),
+        costo_total: Number(s.costo_total || 0),
+        ganancia_total: Number(s.ganancia_total || 0)
+      }))
+    });
+  } catch (error) {
+    console.error('[Wholesale] Error en getWholesaleReports:', error);
+    res.status(500).json({ message: 'Error generando reporte de rentabilidad mayorista.' });
+  }
+};
+
 module.exports = {
   validatePin,
+  getWholesaleDashboard,
+  getWholesaleReports,
   getWholesaleProducts,
   getWholesaleCategories,
   updateWholesaleProductPricing,

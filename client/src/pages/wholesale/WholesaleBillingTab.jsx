@@ -5,7 +5,7 @@ import {
   FaFileInvoiceDollar, FaShoppingCart, FaSearch, FaPlus, FaMinus, FaTrash,
   FaPrint, FaFilePdf, FaExchangeAlt, FaBan, FaTimes, FaSpinner, FaRoute,
   FaTags, FaCheckCircle, FaClipboardList, FaBoxOpen, FaExclamationTriangle,
-  FaUserTie
+  FaUserTie, FaChartBar
 } from 'react-icons/fa';
 import { toast } from 'react-hot-toast';
 import { useSettings } from '../../context/SettingsContext';
@@ -13,6 +13,7 @@ import { useAuth } from '../../context/AuthContext';
 import * as api from '../../service/api';
 import { rankItems } from '../../utils/searchEngine';
 import { printWholesaleThermal80mm, exportWholesaleDocumentPDF } from '../../utils/wholesalePrintUtils';
+import WholesaleReportsSubTab from './WholesaleReportsSubTab';
 
 /* =========================================================================
    ESTILOS (Consistentes con Fases 1 y 2)
@@ -795,10 +796,15 @@ export default function WholesaleBillingTab({ products = [], token, onStockChang
               </span>
             )}
           </SegBtn>
+          <SegBtn type="button" $active={subView === 'reports'} onClick={() => setSubView('reports')}>
+            <FaChartBar /> Reportes y Rentabilidad
+          </SegBtn>
         </Segmented>
       </SubHeader>
 
-      {loadingInit ? (
+      {subView === 'reports' ? (
+        <WholesaleReportsSubTab routes={routes} clients={clients} />
+      ) : loadingInit ? (
         <Panel style={{ textAlign: 'center', padding: '3.5rem', color: '#64748b' }}>
           <Spin size={26} color="#7c3aed" />
           <p style={{ marginTop: 10, fontWeight: 600 }}>Cargando facturación mayorista...</p>

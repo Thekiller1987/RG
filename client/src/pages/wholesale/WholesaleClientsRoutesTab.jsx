@@ -874,7 +874,7 @@ const ClientHistoryModal = ({ client, token, onClose, onTierChanged }) => {
    COMPONENTE PRINCIPAL TAB 3: CLIENTES MAYORISTAS Y RUTAS
 ========================================================================= */
 
-export default function WholesaleClientsRoutesTab({ token }) {
+export default function WholesaleClientsRoutesTab({ token, clientsOnly = false }) {
   const [subView, setSubView] = useState('clients'); // 'clients' | 'routes'
   const [clients, setClients] = useState([]);
   const [routes, setRoutes] = useState([]);
@@ -977,19 +977,29 @@ export default function WholesaleClientsRoutesTab({ token }) {
   return (
     <div>
       <SubHeader>
-        <SegmentedControl>
-          <SegmentBtn type="button" $active={subView === 'clients'} onClick={() => setSubView('clients')}>
-            <FaUsers /> Clientes Mayoristas ({clients.length})
-          </SegmentBtn>
-          <SegmentBtn type="button" $active={subView === 'routes'} onClick={() => setSubView('routes')}>
-            <FaRoute /> Rutas ({routes.length})
-          </SegmentBtn>
-        </SegmentedControl>
+        {clientsOnly ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <FaUsers style={{ color: '#7c3aed' }} /> Directorio de Clientes Mayoristas ({clients.length})
+            </h3>
+          </div>
+        ) : (
+          <SegmentedControl>
+            <SegmentBtn type="button" $active={subView === 'clients'} onClick={() => setSubView('clients')}>
+              <FaUsers /> Clientes Mayoristas ({clients.length})
+            </SegmentBtn>
+            <SegmentBtn type="button" $active={subView === 'routes'} onClick={() => setSubView('routes')}>
+              <FaRoute /> Rutas ({routes.length})
+            </SegmentBtn>
+          </SegmentedControl>
+        )}
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <GhostBtn type="button" onClick={() => setRouteModal({ open: true, item: null })}>
-            <FaPlus size={12} /> Nueva Ruta
-          </GhostBtn>
+          {!clientsOnly && (
+            <GhostBtn type="button" onClick={() => setRouteModal({ open: true, item: null })}>
+              <FaPlus size={12} /> Nueva Ruta
+            </GhostBtn>
+          )}
           <PrimaryBtn type="button" onClick={() => setClientModal({ open: true, item: null })}>
             <FaPlus size={12} /> Nuevo Cliente Mayorista
           </PrimaryBtn>

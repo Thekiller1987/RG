@@ -7,30 +7,149 @@ import {
   FaArrowLeft, FaSearch, FaTags, FaEdit, FaSave, FaTimes,
   FaCheckCircle, FaExclamationTriangle, FaLock, FaBoxOpen,
   FaFilePdf, FaUsers, FaFileInvoiceDollar, FaToggleOn, FaToggleOff,
-  FaSpinner, FaLayerGroup, FaMagic, FaShieldAlt
+  FaSpinner, FaLayerGroup, FaMagic, FaShieldAlt, FaChartPie, FaRoute
 } from 'react-icons/fa';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import * as api from '../service/api';
 import { rankItems } from '../utils/searchEngine';
 import { clearWholesaleSession } from '../components/WholesalePinGate';
+import WholesaleDashboardTab from './wholesale/WholesaleDashboardTab';
 import WholesaleCatalogGeneratorTab from './wholesale/WholesaleCatalogGeneratorTab';
 import WholesaleClientsRoutesTab from './wholesale/WholesaleClientsRoutesTab';
+import WholesaleRoutesTab from './wholesale/WholesaleRoutesTab';
 import WholesaleBillingTab from './wholesale/WholesaleBillingTab';
 
 /* =========================================================================
-   ESTILOS (Alineados con la estética limpia de Inventario)
+   ESTILOS — SHELL ERP B2B MAYORISTA (6 SECCIONES)
 ========================================================================= */
 
 const PageWrapper = styled.div`
-  padding: 20px;
-  background-color: #f8fafc;
+  box-sizing: border-box;
+  padding: calc(env(safe-area-inset-top, 0px) + 28px) 24px 104px;
+  background-color: #f1f5f9;
   min-height: 100vh;
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
 
-  @media (max-width: 640px) {
+  @media (max-width: 768px) {
+    padding: calc(env(safe-area-inset-top, 0px) + 20px) 14px 108px;
+  }
+`;
+
+const ErpShell = styled.div`
+  max-width: 1560px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+
+  @media (max-width: 1120px) {
+    grid-template-columns: 1fr;
+  }
+`;
+
+const Sidebar = styled.aside`
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  padding: 16px 12px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  position: sticky;
+  top: 20px;
+
+  @media (max-width: 1120px) {
+    position: static;
     padding: 12px;
   }
+`;
+
+const SidebarBrand = styled.div`
+  padding: 4px 10px 14px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid #f1f5f9;
+
+  strong {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: #0f172a;
+  }
+
+  small {
+    display: block;
+    margin-top: 3px;
+    font-size: 0.74rem;
+    color: #64748b;
+  }
+`;
+
+const NavList = styled.nav`
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+
+  @media (max-width: 1120px) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+`;
+
+const NavItem = styled.button`
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid ${p => (p.$active ? '#ddd6fe' : 'transparent')};
+  background: ${p => (p.$active ? '#f5f3ff' : 'transparent')};
+  color: ${p => (p.$active ? '#6d28d9' : '#475569')};
+  font-weight: ${p => (p.$active ? '800' : '600')};
+  font-size: 0.86rem;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s;
+
+  svg {
+    flex-shrink: 0;
+    color: ${p => (p.$active ? '#7c3aed' : '#94a3b8')};
+  }
+
+  &:hover {
+    background: ${p => (p.$active ? '#f5f3ff' : '#f8fafc')};
+    color: ${p => (p.$active ? '#6d28d9' : '#0f172a')};
+  }
+
+  @media (max-width: 1120px) {
+    width: auto;
+    padding: 8px 12px;
+    font-size: 0.82rem;
+  }
+`;
+
+const SidebarFooter = styled.div`
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  @media (max-width: 1120px) {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+`;
+
+const MainColumn = styled.main`
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
 `;
 
 const TopBar = styled.div`
@@ -730,7 +849,7 @@ const WholesaleCatalog = () => {
   const navigate = useNavigate();
   const { token, socket } = useAuth();
 
-  const [activeTab, setActiveTab] = useState('products'); // 'products' | 'catalog_gen' | 'clients' | 'billing'
+  const [activeTab, setActiveTab] = useState('dashboard'); // 'products' | 'catalog_gen' | 'clients' | 'billing'
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -935,49 +1054,84 @@ const WholesaleCatalog = () => {
     );
   };
 
+  const navItems = [
+    { id: 'dashboard', label: 'Resumen / Dashboard', icon: FaChartPie, title: 'Resumen Ejecutivo Mayorista', subtitle: 'KPIs del mes, rentabilidad estimada, top clientes, desempeño por ruta y accesos rápidos.' },
+    { id: 'products', label: 'Catálogo y Tarifas A/B/C', icon: FaLayerGroup, title: 'Catálogo y Tarifas Mayoristas (A / B / C)', subtitle: 'Activa productos con sus 3 niveles de precio y controla márgenes sin alterar el precio normal del POS.' },
+    { id: 'generator', label: 'Generador de Catálogos Pro', icon: FaFilePdf, title: 'Generador de Catálogos Pro (PDF y Excel)', subtitle: 'Crea listas personalizadas por Tarifa A, B, C o comparativo interno de 3 niveles con fotos y portada comercial.' },
+    { id: 'clients', label: 'Clientes Mayoristas', icon: FaUsers, title: 'Directorio de Clientes Mayoristas', subtitle: 'Gestiona negocios, asigna rutas, consulta historial de compras y ajusta niveles A, B o C.' },
+    { id: 'routes', label: 'Rutas de Distribución', icon: FaRoute, title: 'Rutas de Distribución y Cobertura', subtitle: 'Administra zonas, días de visita, vendedores de ruta, cartera de clientes y volumen facturado por ruta.' },
+    { id: 'billing', label: 'Facturación y Reportes', icon: FaFileInvoiceDollar, title: 'Facturación, Proformas y Rentabilidad', subtitle: 'Emite proformas convertibles en 1 clic, facturas con descuento atómico de stock, impresión 80mm/Carta y reportes.' },
+  ];
+
+  const currentSection = navItems.find(item => item.id === activeTab) || navItems[0];
+
   return (
     <PageWrapper>
-      <TopBar>
-        <BackBtn onClick={() => navigate('/dashboard')}>
-          <FaArrowLeft /> Volver al Dashboard
-        </BackBtn>
-        <LockBtn onClick={handleLockModule} title="Cerrar sesión privada mayorista y exigir PIN nuevamente">
-          <FaLock /> Bloquear Módulo Mayorista
-        </LockBtn>
-      </TopBar>
+      <ErpShell>
+        {/* BARRA LATERAL ERP B2B */}
+        <Sidebar>
+          <SidebarBrand>
+            <strong>
+              <FaTags color="#7c3aed" /> Mayorista B2B
+            </strong>
+            <small>Módulo aislado · PIN 1987</small>
+          </SidebarBrand>
 
-      <HeaderCard>
-        <HeaderRow>
-          <div>
-            <ModuleTitle>
-              <FaTags color="#7c3aed" /> Módulo Mayorista Completo
-            </ModuleTitle>
-            <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: '0.9rem' }}>
-              Gestión aislada de tarifas A, B y C, catálogos, clientes mayoristas, rutas y facturación.
-            </p>
-          </div>
-          <IsolationBadge>
-            <FaShieldAlt /> Precio Normal POS Protegido · Stock Compartido
-          </IsolationBadge>
-        </HeaderRow>
+          <NavList>
+            {navItems.map(item => {
+              const Icon = item.icon;
+              return (
+                <NavItem
+                  key={item.id}
+                  type="button"
+                  $active={activeTab === item.id}
+                  onClick={() => setActiveTab(item.id)}
+                >
+                  <Icon size={15} />
+                  <span>{item.label}</span>
+                </NavItem>
+              );
+            })}
+          </NavList>
 
-        <TabsBar>
-          <TabBtn $active={activeTab === 'products'} onClick={() => setActiveTab('products')}>
-            <FaLayerGroup /> Productos y Precios A/B/C
-          </TabBtn>
-          <TabBtn $active={activeTab === 'catalog_gen'} onClick={() => setActiveTab('catalog_gen')}>
-            <FaFilePdf /> Generador de Catálogos
-          </TabBtn>
-          <TabBtn $active={activeTab === 'clients'} onClick={() => setActiveTab('clients')}>
-            <FaUsers /> Clientes y Rutas
-          </TabBtn>
-          <TabBtn $active={activeTab === 'billing'} onClick={() => setActiveTab('billing')}>
-            <FaFileInvoiceDollar /> Facturación y Proformas
-          </TabBtn>
-        </TabsBar>
-      </HeaderCard>
+          <SidebarFooter>
+            <BackBtn type="button" onClick={() => navigate('/dashboard')} style={{ width: '100%', justifyContent: 'center' }}>
+              <FaArrowLeft /> Volver al Panel
+            </BackBtn>
+            <LockBtn
+              type="button"
+              onClick={handleLockModule}
+              style={{ width: '100%', justifyContent: 'center' }}
+              title="Cerrar sesión privada mayorista y exigir PIN nuevamente"
+            >
+              <FaLock /> Bloquear Módulo
+            </LockBtn>
+          </SidebarFooter>
+        </Sidebar>
 
-      {activeTab === 'products' && (
+        {/* CONTENIDO PRINCIPAL */}
+        <MainColumn>
+          <HeaderCard style={{ marginBottom: 0 }}>
+            <HeaderRow>
+              <div>
+                <ModuleTitle>
+                  <FaTags color="#7c3aed" /> {currentSection.title}
+                </ModuleTitle>
+                <p style={{ margin: '5px 0 0', color: '#64748b', fontSize: '0.88rem', lineHeight: 1.45 }}>
+                  {currentSection.subtitle}
+                </p>
+              </div>
+              <IsolationBadge>
+                <FaShieldAlt /> Precio Normal POS Protegido · Stock Compartido
+              </IsolationBadge>
+            </HeaderRow>
+          </HeaderCard>
+
+          {activeTab === 'dashboard' && (
+            <WholesaleDashboardTab onNavigate={setActiveTab} />
+          )}
+
+          {activeTab === 'products' && (
         <>
           <KpiGrid>
             <KpiCard>
@@ -1168,17 +1322,23 @@ const WholesaleCatalog = () => {
         </>
       )}
 
-      {activeTab === 'catalog_gen' && (
-        <WholesaleCatalogGeneratorTab products={products} categories={categories} />
-      )}
+          {activeTab === 'generator' && (
+            <WholesaleCatalogGeneratorTab products={products} categories={categories} />
+          )}
 
-      {activeTab === 'clients' && (
-        <WholesaleClientsRoutesTab token={token} />
-      )}
+          {activeTab === 'clients' && (
+            <WholesaleClientsRoutesTab token={token} clientsOnly />
+          )}
 
-      {activeTab === 'billing' && (
-        <WholesaleBillingTab products={products} token={token} onStockChanged={loadData} />
-      )}
+          {activeTab === 'routes' && (
+            <WholesaleRoutesTab />
+          )}
+
+          {activeTab === 'billing' && (
+            <WholesaleBillingTab products={products} token={token} onStockChanged={loadData} />
+          )}
+        </MainColumn>
+      </ErpShell>
 
       <AnimatePresence>
         {editingProduct && (

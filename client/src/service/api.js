@@ -640,6 +640,19 @@ export const validateWholesalePin = async (pin, token) => {
     return await request('post', '/wholesale/validate-pin', token, { pin });
 };
 
+export const fetchWholesaleDashboard = async (token) => {
+    return await request('get', '/wholesale/dashboard', token);
+};
+
+export const fetchWholesaleReports = async (params = {}, token) => {
+    const qs = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && String(v).trim() !== '') qs.set(k, v);
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return await request('get', `/wholesale/reports${suffix}`, token);
+};
+
 export const fetchWholesaleProducts = async (token) => {
     return await request('get', '/wholesale/products', token);
 };

@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const {
   validatePin,
+  getWholesaleDashboard,
+  getWholesaleReports,
   getWholesaleProducts,
   getWholesaleCategories,
   updateWholesaleProductPricing,
@@ -32,6 +34,10 @@ const { verifyToken, isAdmin } = require('../middleware/authMiddleware');
 
 // 1. Validación de PIN privado mayorista (backend .env WHOLESALE_PIN || '1987')
 router.post('/validate-pin', verifyToken, validatePin);
+
+// 1b. Dashboard Ejecutivo y Reportes de Rentabilidad Mayorista
+router.get('/dashboard', verifyToken, getWholesaleDashboard);
+router.get('/reports', verifyToken, getWholesaleReports);
 
 // 2. Gestor aislado de Productos y Precios Mayoristas A / B / C (NUNCA modifica `productos.venta`)
 router.get('/products', verifyToken, getWholesaleProducts);
