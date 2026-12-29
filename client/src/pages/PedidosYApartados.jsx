@@ -5,8 +5,10 @@ import styled, { keyframes, css } from 'styled-components';
 import {
     FaSearch, FaFilePdf, FaPlus, FaTrash,
     FaSync, FaBarcode, FaFont, FaMinus, FaFileAlt,
-    FaArrowLeft, FaPhone, FaImage, FaEye, FaTimes, FaShoppingCart
+    FaArrowLeft, FaPhone, FaImage, FaEye, FaTimes, FaShoppingCart, FaMapMarkerAlt
 } from 'react-icons/fa';
+import ProductLocationModal from '../components/ProductLocationModal';
+import ProductImageZoomModal from '../components/ProductImageZoomModal';
 import { motion, AnimatePresence } from 'framer-motion';
 import { rankItems } from '../utils/searchEngine';
 
@@ -97,16 +99,65 @@ function useLazyEmpleadoImage(productId) {
     return { imgSrc, ref };
 }
 
-function LazyEmpleadoImage({ productId, productName, onView }) {
+function LazyEmpleadoImage({ product, productId, productName, onView, onOpenLocation }) {
     const { imgSrc, ref } = useLazyEmpleadoImage(productId);
+    const hasLocation = Boolean(
+        product?.id_seccion || product?.seccion_nombre || product?.id_estante || product?.estante_nombre || product?.ubicacion_nota
+    );
     return (
         <div ref={ref} style={{ height: 160, background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', overflow: 'hidden' }}>
-            {imgSrc && (
-                <div className="eye-icon" onClick={(e) => { e.stopPropagation(); onView(imgSrc); }}
-                    style={{ position: 'absolute', top: 10, left: 10, zIndex: 20, background: 'white', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 6px rgba(0,0,0,0.1)', cursor: 'pointer' }} title="Ver imagen">
-                    <FaEye size={14} color="#64748b" />
+            <div style={{ position: 'absolute', top: 10, left: 10, zIndex: 20, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {imgSrc && (
+                    <div
+                        className="eye-icon"
+                        onClick={(e) => { e.stopPropagation(); onView(imgSrc); }}
+                        style={{
+                            background: 'white', borderRadius: '50%', width: 32, height: 32,
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            boxShadow: '0 4px 6px rgba(0,0,0,0.1)', cursor: 'pointer',
+                            border: '1px solid #e2e8f0'
+                        }}
+                        title="Ver imagen con zoom"
+                    >
+                        <FaEye size={14} color="#64748b" />
+                    </div>
+                )}
+                <div
+                    className="map-icon"
+                    onClick={(e) => { e.stopPropagation(); onOpenLocation?.(product); }}
+                    style={{
+                        position: 'relative',
+                        background: hasLocation ? '#eff6ff' : 'rgba(255,255,255,0.9)',
+                        border: hasLocation ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                        borderRadius: '50%',
+                        width: 32,
+                        height: 32,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
+                        cursor: 'pointer',
+                        opacity: hasLocation ? 1 : 0.55,
+                    }}
+                    title={hasLocation ? `Ubicación: ${product.seccion_nombre || ''}${product.estante_nombre ? ` / ${product.estante_nombre}` : ''}` : 'Sin ubicación asignada'}
+                >
+                    <FaMapMarkerAlt size={14} color={hasLocation ? '#2563eb' : '#94a3b8'} />
+                    {hasLocation && (
+                        <span
+                            style={{
+                                position: 'absolute',
+                                top: -2,
+                                right: -2,
+                                width: 8,
+                                height: 8,
+                                borderRadius: '50%',
+                                background: '#16a34a',
+                                border: '1.5px solid #ffffff',
+                            }}
+                        />
+                    )}
                 </div>
-            )}
+            </div>
             {imgSrc
                 ? <img src={imgSrc} alt={productName} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                 : <FaImage size={40} color="#e2e8f0" />}
@@ -396,7 +447,8 @@ const ProformaGenerator = () => {
 
     const [isProformaModalOpen, setIsProformaModalOpen] = useState(false);
     const [proformaDetails, setProformaDetails] = useState(null);
-    const [viewImage, setViewImage] = useState({ isOpen: false, imageUrl: null });
+    const [viewImage, setViewImage] = useState({ isOpen: false, product: null, imageUrl: null });
+    const [locationModalProduct, setLocationModalProduct] = useState(null);
 
     // MOBILE STATES
     const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
@@ -479,7 +531,7 @@ const ProformaGenerator = () => {
     useEffect(() => {
         const handleGlobalKeyDown = (e) => {
             // 1. Ignore if modal is open
-            if (isProformaModalOpen || viewImage.isOpen || isMobileCartOpen || isScannerOpen) return;
+            if (isProformaModalOpen || viewImage.isOpen || locationModalProduct || isMobileCartOpen || isScannerOpen) return;
 
             // 2. Ignore if user is already typing in an input
             if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
@@ -508,7 +560,7 @@ const ProformaGenerator = () => {
 
         window.addEventListener('keydown', handleGlobalKeyDown);
         return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-    }, [isProformaModalOpen, viewImage, isMobileCartOpen, searchType, isScannerOpen]);
+    }, [isProformaModalOpen, viewImage, locationModalProduct, isMobileCartOpen, searchType, isScannerOpen]);
 
     const handleGenerateProforma = () => {
         if (!clientName.trim()) return alert("El nombre del cliente es obligatorio.");
@@ -581,9 +633,11 @@ const ProformaGenerator = () => {
                                 </StockBadge>
 
                                 <LazyEmpleadoImage
+                                    product={p}
                                     productId={pid}
                                     productName={p.nombre}
-                                    onView={(imgSrc) => setViewImage({ isOpen: true, imageUrl: imgSrc })}
+                                    onView={(imgSrc) => setViewImage({ isOpen: true, product: p, imageUrl: imgSrc })}
+                                    onOpenLocation={(prod) => setLocationModalProduct(prod)}
                                 />
 
                                 <div style={{ padding: '12px', flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -666,7 +720,20 @@ const ProformaGenerator = () => {
                 <span>C$ {total.toFixed(2)}</span>
             </MobileCartFAB>
 
-            <AnimatePresence>{viewImage.isOpen && <ImageViewModal isOpen={true} imageSrc={viewImage.imageUrl} onClose={() => setViewImage({ isOpen: false, imageUrl: null })} />}</AnimatePresence>
+            {viewImage.isOpen && (
+                <ProductImageZoomModal
+                    product={viewImage.product}
+                    imageUrl={viewImage.imageUrl}
+                    onClose={() => setViewImage({ isOpen: false, product: null, imageUrl: null })}
+                />
+            )}
+            <ProductLocationModal
+                product={locationModalProduct}
+                onClose={() => setLocationModalProduct(null)}
+                onLocationUpdated={() => {
+                    fetchProducts();
+                }}
+            />
             {isProformaModalOpen && <ProformaEmpleadoModal {...proformaDetails} onClose={() => setIsProformaModalOpen(false)} setTicketData={() => setCart([])} currentUser={user} client={proformaDetails.client} />}
 
             {/* SCANNER MODAL */}

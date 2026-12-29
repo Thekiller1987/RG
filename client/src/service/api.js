@@ -775,3 +775,46 @@ export const saveAIConfig = async (config, token = null) => {
     const t = token || localStorage.getItem('token');
     return await request('post', '/ai/config', t, config);
 };
+
+// ===================================================================
+// === SECCIÓN DE UBICACIONES EN BODEGA (SECCIONES Y ESTANTES) ===
+// ===================================================================
+export const fetchLocations = async (token = null) => {
+    const t = token || localStorage.getItem('token');
+    return await request('get', '/locations', t);
+};
+
+export const createLocationSection = async (data, token = null) => {
+    const t = token || localStorage.getItem('token');
+    return await request('post', '/locations/sections', t, data);
+};
+
+export const updateLocationSection = async (id, data, token = null) => {
+    const t = token || localStorage.getItem('token');
+    return await request('put', `/locations/sections/${id}`, t, data);
+};
+
+export const deleteLocationSection = async (id, force = false, token = null) => {
+    const t = token || localStorage.getItem('token');
+    return await request('delete', `/locations/sections/${id}${force ? '?force=1' : ''}`, t);
+};
+
+export const createLocationShelf = async (data, token = null) => {
+    const t = token || localStorage.getItem('token');
+    return await request('post', '/locations/shelves', t, data);
+};
+
+export const updateLocationShelf = async (id, data, token = null) => {
+    const t = token || localStorage.getItem('token');
+    return await request('put', `/locations/shelves/${id}`, t, data);
+};
+
+export const deleteLocationShelf = async (id, force = false, token = null) => {
+    const t = token || localStorage.getItem('token');
+    return await request('delete', `/locations/shelves/${id}${force ? '?force=1' : ''}`, t);
+};
+
+export const updateProductLocation = async (productId, data, token = null) => {
+    const t = token || localStorage.getItem('token');
+    return await request('patch', `/products/${productId}/location`, t, data);
+};

@@ -1,17 +1,21 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, useDeferredValue } from 'react';
 import styled, { keyframes } from 'styled-components';
 import axios from 'axios';
-import { API_URL, fetchProductImage, getCachedImage, setCachedImage, clearCachedImage } from '../service/api';
+import { API_URL, fetchProductImage, getCachedImage, setCachedImage, clearCachedImage, fetchLocations } from '../service/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import {
   FaPlus, FaBoxOpen, FaTags, FaTruck, FaTrash, FaEdit, FaArrowLeft, FaHistory, FaSpinner,
   FaSearch, FaTimes, FaPlusCircle, FaMinusCircle, FaExclamationTriangle,
-  FaBarcode, FaFont, FaImage, FaEye
+  FaBarcode, FaFont, FaImage, FaEye, FaMapMarkerAlt
 } from 'react-icons/fa';
 import { rankItems } from '../utils/searchEngine';
 import { useAuth } from '../context/AuthContext';
 import BarcodeTicketGeneratorModal from './BarcodeTicketGeneratorModal';
+import LocationManagerModal from '../components/LocationManagerModal';
+import ProductLocationModal from '../components/ProductLocationModal';
+import ProductImageZoomModal from '../components/ProductImageZoomModal';
+import WarehouseLocationFields from '../components/WarehouseLocationFields';
 
 /* ================================
    STYLED COMPONENTS LOCALES
@@ -497,15 +501,93 @@ const LARGE_LIST_CUTOFF = 500;
 /* ======================================================
    COMPONENTE: Tarjeta con imagen lazy
    ====================================================== */
-const LazyProductImage = ({ productId, productName, onViewFull }) => {
+const LazyProductImage = ({ product, productId, productName, onViewFull, onOpenLocation }) => {
   const { imgSrc, cardRef } = useLazyImage(productId);
+  const hasLocation = Boolean(product?.id_seccion || product?.seccion_nombre || product?.id_estante || product?.estante_nombre || product?.ubicacion_nota);
   return (
     <div
       ref={cardRef}
       className="image-placeholder"
-      onClick={() => onViewFull(imgSrc)} // imgSrc puede ser null si aún no cargó — el modal lo maneja
-      style={{ cursor: 'zoom-in' }}
+      onClick={() => onViewFull(imgSrc)}
+      style={{ cursor: 'zoom-in', position: 'relative' }}
     >
+      {/* Botones circulares flotantes: Ojo (Zoom) + Mapa (Ubicación en Bodega) */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 8,
+          left: 8,
+          zIndex: 5,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 6,
+        }}
+      >
+        <button
+          type="button"
+          title="Ver imagen con zoom"
+          onClick={(e) => {
+            e.stopPropagation();
+            onViewFull(imgSrc);
+          }}
+          style={{
+            width: 30,
+            height: 30,
+            borderRadius: '50%',
+            border: '1px solid #e2e8f0',
+            background: 'rgba(255,255,255,0.92)',
+            color: '#475569',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            boxShadow: '0 2px 6px rgba(15,23,42,0.14)',
+          }}
+        >
+          <FaEye size={13} />
+        </button>
+
+        <button
+          type="button"
+          title={hasLocation ? `Ubicación: ${product.seccion_nombre || ''}${product.estante_nombre ? ` / ${product.estante_nombre}` : ''}` : 'Sin ubicación asignada (clic para ver/asignar)'}
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenLocation?.(product);
+          }}
+          style={{
+            position: 'relative',
+            width: 30,
+            height: 30,
+            borderRadius: '50%',
+            border: hasLocation ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+            background: hasLocation ? '#eff6ff' : 'rgba(255,255,255,0.88)',
+            color: hasLocation ? '#2563eb' : '#94a3b8',
+            opacity: hasLocation ? 1 : 0.65,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            boxShadow: '0 2px 6px rgba(15,23,42,0.14)',
+          }}
+        >
+          <FaMapMarkerAlt size={13} />
+          {hasLocation && (
+            <span
+              style={{
+                position: 'absolute',
+                top: -2,
+                right: -2,
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: '#16a34a',
+                border: '1.5px solid #ffffff',
+              }}
+            />
+          )}
+        </button>
+      </div>
+
       {imgSrc ? (
         <>
           <img src={imgSrc} alt={productName} />
@@ -1417,10 +1499,11 @@ const InventoryHistoryModal = ({ onClose }) => {
 /* ==================================
   MODAL DE CREACIÓN ACTUALIZADO
 ================================== */
-const CreateProductModal = ({ isOpen, onClose, onSave, categories, providers, allProductsRaw }) => {
+const CreateProductModal = ({ isOpen, onClose, onSave, categories, providers, locations, onLocationsReload, allProductsRaw }) => {
   const [formData, setFormData] = useState({
     codigo: '', nombre: '', costo: '', venta: '', mayoreo: '', id_categoria: '',
-    existencia: '', minimo: '', maximo: '', tipo_venta: 'Unidad', id_proveedor: '', descripcion: '', imagen: null
+    existencia: '', minimo: '', maximo: '', tipo_venta: 'Unidad', id_proveedor: '', descripcion: '', imagen: null,
+    id_seccion: '', id_estante: '', ubicacion_nota: ''
   });
   const [profitPercentage, setProfitPercentage] = useState('');
   const [modalError, setModalError] = useState('');
@@ -1492,6 +1575,8 @@ const CreateProductModal = ({ isOpen, onClose, onSave, categories, providers, al
       ...f,
       mayoreo: f.mayoreo || null, minimo: f.minimo || null, maximo: f.maximo || null,
       id_categoria: f.id_categoria || null, id_proveedor: f.id_proveedor || null,
+      id_seccion: f.id_seccion || null, id_estante: f.id_estante || null,
+      ubicacion_nota: f.ubicacion_nota || null,
       confirmar_perdida_mayoreo: confirmMayoreoLoss
     });
   };
@@ -1558,6 +1643,17 @@ const CreateProductModal = ({ isOpen, onClose, onSave, categories, providers, al
                 <FormGroup><Label>Proveedor</Label><Select name="id_proveedor" value={formData.id_proveedor} onChange={handleInputChange}><option value="">-- Sin Proveedor --</option>{(Array.isArray(providers) ? providers : []).map(p => <option key={p.id_proveedor} value={p.id_proveedor}>{p.nombre}</option>)}</Select></FormGroup>
                 <FormGroup><Label>Tipo de Venta</Label><Select name="tipo_venta" value={formData.tipo_venta} onChange={handleInputChange}><option value="Unidad">Unidad</option><option value="Juego">Juego</option><option value="Kit">Kit</option></Select></FormGroup>
               </InputGrid>
+
+              <WarehouseLocationFields
+                locations={locations}
+                idSeccion={formData.id_seccion}
+                idEstante={formData.id_estante}
+                ubicacionNota={formData.ubicacion_nota}
+                onChangeSeccion={(val) => setFormData((prev) => ({ ...prev, id_seccion: val }))}
+                onChangeEstante={(val) => setFormData((prev) => ({ ...prev, id_estante: val }))}
+                onChangeNota={(val) => setFormData((prev) => ({ ...prev, ubicacion_nota: val }))}
+                onLocationsReload={onLocationsReload}
+              />
             </ProductModalBody>
             <ProductModalFooter>
               <CancelButton type="button" onClick={onClose}>Cancelar</CancelButton>
@@ -1573,7 +1669,7 @@ const CreateProductModal = ({ isOpen, onClose, onSave, categories, providers, al
 /* ================================
   MODAL DE EDICIÓN ACTUALIZADO
 ================================ */
-const EditProductModal = ({ isOpen, onClose, onSave, productToEdit, categories, providers, allProductsRaw }) => {
+const EditProductModal = ({ isOpen, onClose, onSave, productToEdit, categories, providers, locations, onLocationsReload, allProductsRaw }) => {
   const [formData, setFormData] = useState({});
   const [profitPercentage, setProfitPercentage] = useState('');
   const [modalError, setModalError] = useState('');
@@ -1588,6 +1684,9 @@ const EditProductModal = ({ isOpen, onClose, onSave, productToEdit, categories, 
         maximo: productToEdit.maximo ?? '',
         id_categoria: productToEdit.id_categoria ?? '',
         id_proveedor: productToEdit.id_proveedor ?? '',
+        id_seccion: productToEdit.id_seccion ?? '',
+        id_estante: productToEdit.id_estante ?? '',
+        ubicacion_nota: productToEdit.ubicacion_nota ?? '',
         descripcion: productToEdit.descripcion ?? '',
         imagen: productToEdit.imagen ?? null
       });
@@ -1662,7 +1761,10 @@ const EditProductModal = ({ isOpen, onClose, onSave, productToEdit, categories, 
       minimo: f.minimo || null,
       maximo: f.maximo || null,
       id_categoria: f.id_categoria || null,
-      id_proveedor: f.id_proveedor || null
+      id_proveedor: f.id_proveedor || null,
+      id_seccion: f.id_seccion || null,
+      id_estante: f.id_estante || null,
+      ubicacion_nota: f.ubicacion_nota || null
     };
     onSave(payload, productToEdit.id_producto);
   };
@@ -1729,6 +1831,17 @@ const EditProductModal = ({ isOpen, onClose, onSave, productToEdit, categories, 
                 <FormGroup><Label>Proveedor</Label><Select name="id_proveedor" value={formData.id_proveedor || ''} onChange={handleInputChange}><option value="">-- Sin Proveedor --</option>{(Array.isArray(providers) ? providers : []).map(p => <option key={p.id_proveedor} value={p.id_proveedor}>{p.nombre}</option>)}</Select></FormGroup>
                 <FormGroup><Label>Tipo de Venta</Label><Select name="tipo_venta" value={formData.tipo_venta || 'Unidad'} onChange={handleInputChange}><option value="Unidad">Unidad</option><option value="Juego">Juego</option><option value="Kit">Kit</option></Select></FormGroup>
               </InputGrid>
+
+              <WarehouseLocationFields
+                locations={locations}
+                idSeccion={formData.id_seccion}
+                idEstante={formData.id_estante}
+                ubicacionNota={formData.ubicacion_nota}
+                onChangeSeccion={(val) => setFormData((prev) => ({ ...prev, id_seccion: val }))}
+                onChangeEstante={(val) => setFormData((prev) => ({ ...prev, id_estante: val }))}
+                onChangeNota={(val) => setFormData((prev) => ({ ...prev, ubicacion_nota: val }))}
+                onLocationsReload={onLocationsReload}
+              />
             </ProductModalBody>
             <ProductModalFooter>
               <CancelButton type="button" onClick={onClose}>Cancelar</CancelButton>
@@ -1764,6 +1877,11 @@ const InventoryManagement = () => {
   const searchRef = useRef(null);
   const [filterCategory, setFilterCategory] = useState('');
   const [filterProvider, setFilterProvider] = useState('');
+  const [locations, setLocations] = useState([]);
+  const [filterSection, setFilterSection] = useState('');
+  const [filterShelf, setFilterShelf] = useState('');
+  const [isLocationManagerOpen, setIsLocationManagerOpen] = useState(false);
+  const [locationModalProduct, setLocationModalProduct] = useState(null);
   const [error, setError] = useState(null);
 
   // Sonidos de retroalimentación
@@ -1790,7 +1908,7 @@ const InventoryManagement = () => {
   // Resetear a página 1 cuando cambian filtros o búsqueda
   useEffect(() => {
     setCurrentPage(1);
-  }, [deferredSearch, filterCategory, filterProvider, searchType, sortBy]);
+  }, [deferredSearch, filterCategory, filterProvider, filterSection, filterShelf, searchType, sortBy]);
 
   // Scroll al inicio cuando cambia la página
   useEffect(() => {
@@ -1818,10 +1936,11 @@ const InventoryManagement = () => {
     try {
       setError(null);
       const token = localStorage.getItem('token');
-      const [full, cats, provs] = await Promise.all([
+      const [full, cats, provs, locs] = await Promise.all([
         fetchProductList(),
         axios.get(`${API_URL}/categories`, { headers: { Authorization: `Bearer ${token}` } }),
-        axios.get(`${API_URL}/providers`, { headers: { Authorization: `Bearer ${token}` } })
+        axios.get(`${API_URL}/providers`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetchLocations(token).catch(() => [])
       ]);
 
       const rawList = Array.isArray(full) ? full : [];
@@ -1854,6 +1973,7 @@ const InventoryManagement = () => {
       setAllProducts(indexed);
       setCategories(Array.isArray(cats?.data) ? cats.data : (Array.isArray(cats?.data?.categories) ? cats.data.categories : []));
       setProviders(Array.isArray(provs?.data) ? provs.data : (Array.isArray(provs?.data?.providers) ? provs.data.providers : []));
+      setLocations(Array.isArray(locs) ? locs : []);
       setError(null);
     } catch (e) {
       console.error('InventoryManagement fetchData error:', e);
@@ -1881,9 +2001,11 @@ const InventoryManagement = () => {
     };
     socket.on('inventory_update', handleSync);
     socket.on('products:update', handleSync);
+    socket.on('locations:update', handleSync);
     return () => {
       socket.off('inventory_update', handleSync);
       socket.off('products:update', handleSync);
+      socket.off('locations:update', handleSync);
     };
   }, [socket, fetchData]);
 
@@ -1895,6 +2017,14 @@ const InventoryManagement = () => {
     let items = Array.isArray(allProducts) ? allProducts : [];
     if (cat) items = items.filter(p => String(p.id_categoria) === cat);
     if (prov) items = items.filter(p => String(p.id_proveedor) === prov);
+    if (filterSection === 'unassigned') {
+      items = items.filter(p => !p.id_seccion && !p.id_estante);
+    } else if (filterSection) {
+      items = items.filter(p => String(p.id_seccion || '') === String(filterSection));
+    }
+    if (filterShelf) {
+      items = items.filter(p => String(p.id_estante || '') === String(filterShelf));
+    }
 
     // Usamos el motor de búsqueda avanzado
     let results = rankItems(items, deferredSearch, isCodeSearch ? ['codigo', 'codigo_barras'] : ['nombre', 'codigo', 'descripcion'], {
@@ -1933,7 +2063,7 @@ const InventoryManagement = () => {
       filtered: paginatedResults,
       totalFilteredCount: totalCount
     };
-  }, [allProducts, deferredSearch, filterCategory, filterProvider, currentPage, searchType, sortBy]);
+  }, [allProducts, deferredSearch, filterCategory, filterProvider, filterSection, filterShelf, currentPage, searchType, sortBy]);
 
   // Handlers para abrir modales
   const openCreateModal = () => setIsCreateModalOpen(true);
@@ -2172,6 +2302,13 @@ const InventoryManagement = () => {
           >
             <FaTruck /> Proveedores {!canCreate && '🔒'}
           </Button>
+          <Button
+            secondary
+            onClick={() => setIsLocationManagerOpen(true)}
+            title="Gestionar Secciones y Estantes de Bodega"
+          >
+            <FaMapMarkerAlt /> Ubicaciones / Bodega
+          </Button>
           <Button tertiary onClick={() => setIsHistoryModalOpen(true)}><FaHistory /> Historial</Button>
         </ButtonGroup>
       </HeaderContainer>
@@ -2205,6 +2342,29 @@ const InventoryManagement = () => {
           {(Array.isArray(providers) ? providers : []).map(p => <option key={p.id_proveedor} value={p.id_proveedor}>{p.nombre}</option>)}
         </Select>
 
+        <Select
+          value={filterSection}
+          onChange={(e) => {
+            setFilterSection(e.target.value);
+            setFilterShelf('');
+          }}
+        >
+          <option value="">Todas las secciones</option>
+          <option value="unassigned">Sin ubicación asignada</option>
+          {(Array.isArray(locations) ? locations : []).map(s => (
+            <option key={s.id_seccion} value={s.id_seccion}>{s.nombre}</option>
+          ))}
+        </Select>
+
+        {filterSection && filterSection !== 'unassigned' && (
+          <Select value={filterShelf} onChange={(e) => setFilterShelf(e.target.value)}>
+            <option value="">Todos los estantes</option>
+            {((locations.find(s => String(s.id_seccion) === String(filterSection))?.estantes) || []).map(sh => (
+              <option key={sh.id_estante} value={sh.id_estante}>{sh.nombre}</option>
+            ))}
+          </Select>
+        )}
+
         <Select value={sortBy} onChange={(e) => setSortBy(e.target.value)} style={{ border: '1px solid #6366f1', background: '#f5f3ff' }}>
           <optgroup label="Nombre">
             <option value="name-asc">Nombre (A-Z)</option>
@@ -2232,7 +2392,13 @@ const InventoryManagement = () => {
           const out = p.existencia <= 0;
           return (
             <ProductCard key={p.id_producto} {...cardProps}>
-    <LazyProductImage productId={p.id_producto} productName={p.nombre} onViewFull={(imgSrc) => setViewImage({ isOpen: true, productId: p.id_producto, imageUrl: imgSrc })} />
+    <LazyProductImage
+      product={p}
+      productId={p.id_producto}
+      productName={p.nombre}
+      onViewFull={(imgSrc) => setViewImage({ isOpen: true, product: p, productId: p.id_producto, imageUrl: imgSrc })}
+      onOpenLocation={(prod) => setLocationModalProduct(prod)}
+    />
               <CardHeader>
                 <CardTitle title={p.nombre}>{p.nombre}</CardTitle>
                 <CardCode>Código: {p.codigo}</CardCode>
@@ -2331,12 +2497,31 @@ const InventoryManagement = () => {
       )}
       <AnimatePresence>
         {isCreateModalOpen && (
-          <CreateProductModal isOpen={isCreateModalOpen} onClose={() => setIsCreateModalOpen(false)} onSave={handleCreateProduct} categories={categories} providers={providers} allProductsRaw={allProductsRaw} />
+          <CreateProductModal
+            isOpen={isCreateModalOpen}
+            onClose={() => setIsCreateModalOpen(false)}
+            onSave={handleCreateProduct}
+            categories={categories}
+            providers={providers}
+            locations={locations}
+            onLocationsReload={fetchData}
+            allProductsRaw={allProductsRaw}
+          />
         )}
       </AnimatePresence>
       <AnimatePresence>
         {isEditModalOpen && (
-          <EditProductModal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} onSave={handleUpdateProduct} productToEdit={productToEdit} categories={categories} providers={providers} allProductsRaw={allProductsRaw} />
+          <EditProductModal
+            isOpen={isEditModalOpen}
+            onClose={() => setIsEditModalOpen(false)}
+            onSave={handleUpdateProduct}
+            productToEdit={productToEdit}
+            categories={categories}
+            providers={providers}
+            locations={locations}
+            onLocationsReload={fetchData}
+            allProductsRaw={allProductsRaw}
+          />
         )}
       </AnimatePresence>
       <AnimatePresence>
@@ -2408,9 +2593,26 @@ const InventoryManagement = () => {
       <AnimatePresence>
         {alert.isOpen && <AlertModal isOpen={alert.isOpen} onClose={closeAlert} title={alert.title} message={alert.message} />}
       </AnimatePresence>
-      <AnimatePresence>
-        {viewImage.isOpen && <ImageViewModal isOpen={viewImage.isOpen} productId={viewImage.productId} imageSrc={viewImage.imageUrl} onClose={() => setViewImage({ isOpen: false, productId: null, imageUrl: null })} />}
-      </AnimatePresence>
+      {viewImage.isOpen && (
+        <ProductImageZoomModal
+          product={viewImage.product || { id_producto: viewImage.productId }}
+          imageUrl={viewImage.imageUrl}
+          onClose={() => setViewImage({ isOpen: false, product: null, productId: null, imageUrl: null })}
+        />
+      )}
+      <LocationManagerModal
+        isOpen={isLocationManagerOpen}
+        onClose={() => setIsLocationManagerOpen(false)}
+        onChanged={fetchData}
+      />
+      <ProductLocationModal
+        product={locationModalProduct}
+        onClose={() => setLocationModalProduct(null)}
+        onLocationUpdated={() => {
+          fetchData();
+          refreshProducts?.();
+        }}
+      />
       <AnimatePresence>
         {isBarcodeModalOpen && (
           <BarcodeTicketGeneratorModal

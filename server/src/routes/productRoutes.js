@@ -27,6 +27,9 @@ router.delete('/:id', verifyToken, productController.deleteProduct);
 /* Ajuste de stock */
 router.patch('/:id/stock', verifyToken, productController.adjustStock);
 
+/* Actualizar solo ubicación en bodega (sin tocar precios ni stock) */
+router.patch('/:id/location', verifyToken, productController.updateProductLocation);
+
 /* Archivar (soft delete opcional). 
    En tu BD actual no existe la columna `activo`. 
    El controller responde 400 con la instrucción SQL sugerida si no está. */

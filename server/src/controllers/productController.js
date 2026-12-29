@@ -6,13 +6,61 @@
 
 const db = require('../config/db.js');
 
+/* Helper para validar consistencia entre id_seccion y id_estante */
+const resolveAndValidateLocation = async (conn, rawSeccion, rawEstante, rawNota) => {
+  let id_seccion = (rawSeccion !== undefined && rawSeccion !== null && String(rawSeccion).trim() !== '')
+    ? Number(rawSeccion)
+    : null;
+  let id_estante = (rawEstante !== undefined && rawEstante !== null && String(rawEstante).trim() !== '')
+    ? Number(rawEstante)
+    : null;
+  const ubicacion_nota = (rawNota !== undefined && rawNota !== null && String(rawNota).trim() !== '')
+    ? String(rawNota).trim().slice(0, 150)
+    : null;
+
+  if (id_seccion !== null && (!Number.isFinite(id_seccion) || id_seccion <= 0)) id_seccion = null;
+  if (id_estante !== null && (!Number.isFinite(id_estante) || id_estante <= 0)) id_estante = null;
+
+  if (id_estante !== null) {
+    const [shelfRows] = await conn.query(
+      'SELECT id_estante, id_seccion FROM bodega_estantes WHERE id_estante = ?',
+      [id_estante]
+    );
+    if (!shelfRows.length) {
+      const err = new Error('El estante seleccionado no existe.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const shelfSectionId = Number(shelfRows[0].id_seccion);
+    if (id_seccion !== null && id_seccion !== shelfSectionId) {
+      const err = new Error('El estante seleccionado no pertenece a la sección elegida.');
+      err.statusCode = 400;
+      throw err;
+    }
+    id_seccion = shelfSectionId;
+  } else if (id_seccion !== null) {
+    const [secRows] = await conn.query(
+      'SELECT id_seccion FROM bodega_secciones WHERE id_seccion = ?',
+      [id_seccion]
+    );
+    if (!secRows.length) {
+      const err = new Error('La sección de bodega seleccionada no existe.');
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+
+  return { id_seccion, id_estante, ubicacion_nota };
+};
+
 /* ===================== CREATE ===================== */
 const createProduct = async (req, res) => {
   const {
     codigo, nombre, costo, venta, existencia,
     minimo, maximo, id_categoria, id_proveedor,
     tipo_venta, mayoreo, distribuidor, taller, mayorista, imagen, descripcion, catalogo_mayorista,
-    confirmar_perdida_mayoreo
+    confirmar_perdida_mayoreo,
+    id_seccion, id_estante, ubicacion_nota
   } = req.body;
 
   console.log('CREATE PRODUCT REQUEST:', { codigo, nombre, imagenLength: imagen ? imagen.length : 'NULL' });
@@ -54,10 +102,16 @@ const createProduct = async (req, res) => {
     );
     if (exist.length > 0) throw new Error('Ya existe un producto con este código o nombre.');
 
+    const loc = await resolveAndValidateLocation(connection, id_seccion, id_estante, ubicacion_nota);
+
     const productData = {
       codigo, nombre, costo, venta, existencia,
       minimo, maximo, id_categoria, id_proveedor,
-      tipo_venta, mayoreo, distribuidor, taller, mayorista, imagen, descripcion, catalogo_mayorista: catalogo_mayorista ?? 0
+      tipo_venta, mayoreo, distribuidor, taller, mayorista, imagen, descripcion,
+      catalogo_mayorista: catalogo_mayorista ?? 0,
+      id_seccion: loc.id_seccion,
+      id_estante: loc.id_estante,
+      ubicacion_nota: loc.ubicacion_nota
     };
 
     const [result] = await connection.query('INSERT INTO productos SET ?', [productData]);
@@ -99,10 +153,14 @@ const getAllProducts = async (_req, res) => {
              p.existencia, p.minimo, p.maximo, p.tipo_venta,
              p.id_categoria, p.id_proveedor, p.descripcion,
              p.distribuidor, p.taller, p.mayorista, p.catalogo_mayorista,
-             c.nombre AS nombre_categoria, pr.nombre AS nombre_proveedor
+             p.id_seccion, p.id_estante, p.ubicacion_nota,
+             c.nombre AS nombre_categoria, pr.nombre AS nombre_proveedor,
+             bs.nombre AS seccion_nombre, be.nombre AS estante_nombre
       FROM productos p
-      LEFT JOIN categorias c   ON p.id_categoria  = c.id_categoria
-      LEFT JOIN proveedores pr ON p.id_proveedor = pr.id_proveedor
+      LEFT JOIN categorias c      ON p.id_categoria = c.id_categoria
+      LEFT JOIN proveedores pr    ON p.id_proveedor = pr.id_proveedor
+      LEFT JOIN bodega_secciones bs ON p.id_seccion = bs.id_seccion
+      LEFT JOIN bodega_estantes be  ON p.id_estante = be.id_estante
       ORDER BY p.nombre ASC
     `;
     const [rows] = await db.query(query);
@@ -202,10 +260,16 @@ const getProductById = async (req, res) => {
   const { id } = req.params;
   try {
     const [rows] = await db.query(
-      `SELECT p.*, c.nombre AS nombre_categoria, pr.nombre AS nombre_proveedor
+      `SELECT p.*,
+              c.nombre AS nombre_categoria,
+              pr.nombre AS nombre_proveedor,
+              bs.nombre AS seccion_nombre,
+              be.nombre AS estante_nombre
          FROM productos p
-         LEFT JOIN categorias  c  ON p.id_categoria  = c.id_categoria
-         LEFT JOIN proveedores pr ON p.id_proveedor = pr.id_proveedor
+         LEFT JOIN categorias       c  ON p.id_categoria = c.id_categoria
+         LEFT JOIN proveedores      pr ON p.id_proveedor = pr.id_proveedor
+         LEFT JOIN bodega_secciones bs ON p.id_seccion   = bs.id_seccion
+         LEFT JOIN bodega_estantes  be ON p.id_estante   = be.id_estante
        WHERE p.id_producto = ?`,
       [id]
     );
@@ -242,7 +306,8 @@ const updateProduct = async (req, res) => {
     codigo, nombre, costo, venta,
     minimo, maximo, id_categoria, id_proveedor,
     tipo_venta, mayoreo, distribuidor, taller, mayorista, descripcion, imagen, catalogo_mayorista,
-    confirmar_perdida_mayoreo, sync_mayorista
+    confirmar_perdida_mayoreo, sync_mayorista,
+    id_seccion, id_estante, ubicacion_nota
   } = req.body;
 
   console.log('UPDATE PRODUCT REQUEST:', { id, codigo, nombre, imagenLength: imagen ? imagen.length : 'NULL' });
@@ -313,6 +378,13 @@ const updateProduct = async (req, res) => {
     };
     if (imagen !== undefined) {
       productData.imagen = imagen;
+    }
+
+    if (id_seccion !== undefined || id_estante !== undefined || ubicacion_nota !== undefined) {
+      const loc = await resolveAndValidateLocation(connection, id_seccion, id_estante, ubicacion_nota);
+      productData.id_seccion = loc.id_seccion;
+      productData.id_estante = loc.id_estante;
+      productData.ubicacion_nota = loc.ubicacion_nota;
     }
 
     // Actualiza el producto en la base de datos
@@ -513,12 +585,80 @@ const getInventoryHistory = async (req, res) => {
 };
 
 
+/* ===================== ACTUALIZAR SOLO UBICACIÓN EN BODEGA ===================== */
+const updateProductLocation = async (req, res) => {
+  const { id } = req.params;
+  const { id_seccion, id_estante, ubicacion_nota } = req.body;
+  const id_usuario = req.user?.id_usuario || req.user?.id;
+
+  let connection;
+  try {
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+
+    const [existing] = await connection.query(
+      'SELECT id_producto, nombre FROM productos WHERE id_producto = ?',
+      [id]
+    );
+    if (!existing.length) {
+      await connection.rollback();
+      return res.status(404).json({ msg: 'Producto no encontrado.' });
+    }
+
+    const loc = await resolveAndValidateLocation(connection, id_seccion, id_estante, ubicacion_nota);
+
+    await connection.query(
+      'UPDATE productos SET id_seccion = ?, id_estante = ?, ubicacion_nota = ? WHERE id_producto = ?',
+      [loc.id_seccion, loc.id_estante, loc.ubicacion_nota, id]
+    );
+
+    const [[updated]] = await connection.query(
+      `SELECT p.id_producto, p.id_seccion, p.id_estante, p.ubicacion_nota,
+              bs.nombre AS seccion_nombre, be.nombre AS estante_nombre
+       FROM productos p
+       LEFT JOIN bodega_secciones bs ON p.id_seccion = bs.id_seccion
+       LEFT JOIN bodega_estantes be  ON p.id_estante = be.id_estante
+       WHERE p.id_producto = ?`,
+      [id]
+    );
+
+    const resumen = updated?.seccion_nombre
+      ? `${updated.seccion_nombre}${updated.estante_nombre ? ` / ${updated.estante_nombre}` : ''}${updated.ubicacion_nota ? ` (${updated.ubicacion_nota})` : ''}`
+      : 'Sin ubicación asignada';
+
+    await connection.query(
+      'INSERT INTO movimientos_inventario (id_producto, tipo_movimiento, detalles, id_usuario) VALUES (?, ?, ?, ?)',
+      [id, 'UBICACION', `Ubicación actualizada: ${resumen}`, id_usuario || null]
+    );
+
+    await connection.commit();
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('inventory_update', { action: 'location', id: Number(id), location: updated });
+      io.emit('products:update', { action: 'location', id: Number(id), location: updated });
+    }
+
+    res.json({
+      msg: 'Ubicación actualizada correctamente.',
+      ...updated
+    });
+  } catch (error) {
+    if (connection) await connection.rollback();
+    console.error('Error en updateProductLocation:', error);
+    res.status(error.statusCode || 500).json({ msg: error.message || 'Error al actualizar ubicación.' });
+  } finally {
+    if (connection) connection.release();
+  }
+};
+
 module.exports = {
   createProduct,
   getAllProducts,
   getProductById,
   getProductImage,
   updateProduct,
+  updateProductLocation,
   deleteProduct,
   adjustStock,
   getInventoryHistory,

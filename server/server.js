@@ -237,6 +237,9 @@ app.use('/api/settings', settingsRoutes);
 const wholesaleRoutes = require('./src/routes/wholesaleRoutes.js');
 app.use('/api/wholesale', wholesaleRoutes);
 
+const locationRoutes = require('./src/routes/locationRoutes.js');
+app.use('/api/locations', locationRoutes);
+
 const aiRoutes = require('./src/routes/aiRoutes.js');
 app.use('/api/ai', aiRoutes);
 
@@ -381,6 +384,7 @@ app.set('calculateGlobalReservations', calculateGlobalReservations);
 // Importante: Usamos httpServer.listen en lugar de app.listen para que WS funcione
 const { initTelegramBot } = require('./src/services/telegramBotService');
 const { ensureWholesaleSchema } = require('./src/config/ensureWholesaleSchema');
+const { ensureLocationSchema } = require('./src/config/ensureLocationSchema');
 
 httpServer.listen(PORT, async () => {
   console.log(`Servidor corriendo en el puerto ${PORT}`);
@@ -388,6 +392,8 @@ httpServer.listen(PORT, async () => {
   await initPermissionsAndAuditSchema();
   // Inicializar esquema aislado del Módulo Mayorista (columnas A/B/C y tablas mayoristas)
   await ensureWholesaleSchema();
+  // Inicializar esquema de Ubicación en Bodega (secciones, estantes y columnas en productos)
+  await ensureLocationSchema();
   // Iniciar bot de Telegram si el token está presente
   initTelegramBot();
 });

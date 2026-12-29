@@ -1,7 +1,9 @@
 // client/src/pages/pos/components/ProductPanel.jsx
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import styled from 'styled-components';
-import { FaStore, FaTags, FaBarcode, FaFont, FaImage, FaEye, FaTimes } from 'react-icons/fa';
+import { FaStore, FaTags, FaBarcode, FaFont, FaImage, FaEye, FaTimes, FaMapMarkerAlt } from 'react-icons/fa';
+import ProductLocationModal from '../../../components/ProductLocationModal';
+import ProductImageZoomModal from '../../../components/ProductImageZoomModal';
 import { motion, AnimatePresence } from 'framer-motion';
 import { fetchProductImage, getCachedImage, setCachedImage } from '../../../service/api';
 import { rankItems } from '../../../utils/searchEngine';
@@ -105,14 +107,18 @@ function useLazyPOSImage(productId) {
   return { imgSrc, cardRef };
 }
 
-// Componente de imagen lazy para el POS con transición suave
-function LazyPOSImage({ productId, productName, onView }) {
+// Componente de imagen lazy para el POS con transición suave + botones Ojo y Mapa
+function LazyPOSImage({ product, productId, productName, onView, onOpenLocation }) {
   const { imgSrc, cardRef } = useLazyPOSImage(productId);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     setLoaded(false);
   }, [imgSrc]);
+
+  const hasLocation = Boolean(
+    product?.id_seccion || product?.seccion_nombre || product?.id_estante || product?.estante_nombre || product?.ubicacion_nota
+  );
 
   return (
     <div
@@ -129,22 +135,70 @@ function LazyPOSImage({ productId, productName, onView }) {
         overflow: 'hidden'
       }}
     >
-      {imgSrc && (
+      <div
+        style={{
+          position: 'absolute',
+          top: 10,
+          left: 10,
+          zIndex: 20,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 6,
+        }}
+      >
+        {imgSrc && (
+          <div
+            className="eye-icon"
+            onClick={(e) => { e.stopPropagation(); onView(imgSrc); }}
+            style={{
+              background: 'white', borderRadius: '50%', width: 32, height: 32,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              boxShadow: '0 4px 6px rgba(0,0,0,0.1)', cursor: 'pointer',
+              transition: 'transform 0.2s',
+              border: '1px solid #e2e8f0',
+            }}
+            title="Ver imagen con zoom"
+          >
+            <FaEye size={14} color="#64748b" />
+          </div>
+        )}
         <div
-          className="eye-icon"
-          onClick={(e) => { e.stopPropagation(); onView(imgSrc); }}
+          className="map-icon"
+          onClick={(e) => { e.stopPropagation(); onOpenLocation?.(product); }}
           style={{
-            position: 'absolute', top: 10, left: 10, zIndex: 20,
-            background: 'white', borderRadius: '50%', width: 32, height: 32,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: '0 4px 6px rgba(0,0,0,0.1)', cursor: 'pointer',
-            transition: 'transform 0.2s',
+            position: 'relative',
+            background: hasLocation ? '#eff6ff' : 'rgba(255,255,255,0.9)',
+            border: hasLocation ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+            borderRadius: '50%',
+            width: 32,
+            height: 32,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
+            cursor: 'pointer',
+            opacity: hasLocation ? 1 : 0.55,
+            transition: 'transform 0.2s, opacity 0.2s',
           }}
-          title="Ver imagen ampliada"
+          title={hasLocation ? `Ubicación: ${product.seccion_nombre || ''}${product.estante_nombre ? ` / ${product.estante_nombre}` : ''}` : 'Sin ubicación asignada'}
         >
-          <FaEye size={14} color="#64748b" />
+          <FaMapMarkerAlt size={14} color={hasLocation ? '#2563eb' : '#94a3b8'} />
+          {hasLocation && (
+            <span
+              style={{
+                position: 'absolute',
+                top: -2,
+                right: -2,
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: '#16a34a',
+                border: '1.5px solid #ffffff',
+              }}
+            />
+          )}
         </div>
-      )}
+      </div>
       {imgSrc ? (
         <img
           src={imgSrc}
@@ -259,9 +313,10 @@ export default function ProductPanel({
   setSearchType = () => { },
   isWholesale = false
 }) {
-  const { globalReservations, user } = useAuth();
+  const { globalReservations, user, refreshProducts } = useAuth();
   const currentUserId = user?.id_usuario || user?.id;
-  const [viewImage, setViewImage] = useState({ isOpen: false, imageUrl: null });
+  const [viewImage, setViewImage] = useState({ isOpen: false, product: null, imageUrl: null });
+  const [locationModalProduct, setLocationModalProduct] = useState(null);
 
   // Calcular items en el ticket actual
   const qtyInCart = useMemo(() => {
@@ -421,9 +476,11 @@ export default function ProductPanel({
                 </S.StockBadge>
 
                 <LazyPOSImage
+                  product={p}
                   productId={pid}
                   productName={p.nombre}
-                  onView={(imgSrc) => setViewImage({ isOpen: true, imageUrl: imgSrc })}
+                  onView={(imgSrc) => setViewImage({ isOpen: true, product: p, imageUrl: imgSrc })}
+                  onOpenLocation={(prod) => setLocationModalProduct(prod)}
                 />
 
                 <div className="info" style={{ padding: '12px', flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -498,15 +555,21 @@ export default function ProductPanel({
       </S.ProductGrid>
       )}
 
-      <AnimatePresence>
-        {viewImage.isOpen && (
-          <ImageViewModal
-            isOpen={true}
-            imageSrc={viewImage.imageUrl}
-            onClose={() => setViewImage({ isOpen: false, imageUrl: null })}
-          />
-        )}
-      </AnimatePresence>
+      {viewImage.isOpen && (
+        <ProductImageZoomModal
+          product={viewImage.product}
+          imageUrl={viewImage.imageUrl}
+          onClose={() => setViewImage({ isOpen: false, product: null, imageUrl: null })}
+        />
+      )}
+
+      <ProductLocationModal
+        product={locationModalProduct}
+        onClose={() => setLocationModalProduct(null)}
+        onLocationUpdated={() => {
+          refreshProducts?.();
+        }}
+      />
     </div>
   );
 }
