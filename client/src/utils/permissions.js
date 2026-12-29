@@ -30,6 +30,7 @@ export const PERMISSIONS_CATALOG = [
   { key: 'inventario.eliminar', category: 'Inventario y Bodega', label: 'Eliminar productos del inventario', description: 'Permite borrar productos del catálogo' },
   { key: 'inventario.ver_costos', category: 'Inventario y Bodega', label: 'Ver precios de costo y márgenes', description: 'Permite visualizar el costo de compra y margen de ganancia' },
   { key: 'inventario.codigos_barra', category: 'Inventario y Bodega', label: 'Generar e imprimir códigos de barra / tickets', description: 'Permite usar el generador de etiquetas de código de barras' },
+  { key: 'ubicaciones.organizar', category: 'Inventario y Bodega', label: 'Dar acceso a organizar', description: 'Permite asignar y modificar la ubicación en bodega (Sección, Estante y Nota) desde Proformas/Precios, POS o Inventario, sin editar precios ni existencias.' },
   { key: 'carga_masiva.acceso', category: 'Inventario y Bodega', label: 'Acceder a Carga Masiva (CSV)', description: 'Permite importar o actualizar inventario por lotes desde archivo' },
   { key: 'salidas_inventario.acceso', category: 'Inventario y Bodega', label: 'Acceder a Traslados y Salidas de Inventario', description: 'Permite descontar mercancía por traslados, garantía o merma' },
 
@@ -103,7 +104,7 @@ export const SYSTEM_MODULES_MAP = [
     route: '/inventory',
     accessKey: 'inventario.ver',
     color: '#16a34a',
-    functions: ['inventario.ver', 'inventario.crear', 'inventario.editar', 'inventario.eliminar', 'inventario.ver_costos', 'inventario.codigos_barra']
+    functions: ['inventario.ver', 'inventario.crear', 'inventario.editar', 'inventario.eliminar', 'inventario.ver_costos', 'inventario.codigos_barra', 'ubicaciones.organizar']
   },
   {
     id: 'carga_masiva',
@@ -231,6 +232,7 @@ export function getDefaultPermissionsForRole(rol = 'Vendedor') {
     base['usuarios.acceso'] = false;
     base['inventario.eliminar'] = false;
     base['clientes.eliminar'] = false;
+    base['ubicaciones.organizar'] = false;
     base['planilla.acceso'] = false;
     base['planilla.ver_ganancias'] = false;
     base['planilla.reglas_comision'] = false;

@@ -7,7 +7,7 @@
 const express = require('express');
 const router = express.Router();
 
-const { verifyToken /*, isAdmin */ } = require('../middleware/authMiddleware.js');
+const { verifyToken, requirePermission /*, isAdmin */ } = require('../middleware/authMiddleware.js');
 const productController = require('../controllers/productController.js');
 
 /* Historial de movimientos de inventario */
@@ -27,8 +27,8 @@ router.delete('/:id', verifyToken, productController.deleteProduct);
 /* Ajuste de stock */
 router.patch('/:id/stock', verifyToken, productController.adjustStock);
 
-/* Actualizar solo ubicación en bodega (sin tocar precios ni stock) */
-router.patch('/:id/location', verifyToken, productController.updateProductLocation);
+/* Actualizar solo ubicación en bodega (Administrador o permiso 'ubicaciones.organizar') */
+router.patch('/:id/location', verifyToken, requirePermission('ubicaciones.organizar'), productController.updateProductLocation);
 
 /* Archivar (soft delete opcional). 
    En tu BD actual no existe la columna `activo`. 

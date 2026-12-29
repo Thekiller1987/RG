@@ -79,7 +79,8 @@ const requirePermission = (permissionKey) => {
       }
 
       const perms = resolveUserPermissions(rows[0]);
-      if (perms[permissionKey] || isMasterAdminUser(rows[0])) {
+      const roleNorm = String(rows[0].rol || '').trim().toLowerCase();
+      if (perms[permissionKey] || roleNorm === 'administrador' || roleNorm === 'admin' || isMasterAdminUser(rows[0])) {
         return next();
       }
 
