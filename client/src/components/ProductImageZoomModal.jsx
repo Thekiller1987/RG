@@ -196,16 +196,23 @@ export default function ProductImageZoomModal({ product, imageUrl, title, subtit
     }
     if (product?.id_producto) {
       const cached = getCachedImage(product.id_producto);
-      if (cached) {
+      if (cached && cached !== 'none' && cached !== 'loading') {
         setSrc(cached);
+        setLoading(false);
+        return;
+      }
+      if (cached === 'none') {
+        setSrc(null);
         setLoading(false);
         return;
       }
       let cancelled = false;
       setSrc(null);
       setLoading(true);
-      fetchProductImage(product.id_producto)
-        .then((img) => {
+      const token = localStorage.getItem('token');
+      fetchProductImage(product.id_producto, token)
+        .then((res) => {
+          const img = typeof res === 'string' ? res : res?.imagen;
           if (!cancelled) setSrc(img || null);
         })
         .finally(() => {

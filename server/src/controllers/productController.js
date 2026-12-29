@@ -396,17 +396,37 @@ const updateProduct = async (req, res) => {
       [id, 'EDICION', 'Detalles del producto actualizados.', id_usuario || null]
     );
 
+    const [[locRow]] = await connection.query(
+      `SELECT p.id_producto, p.id_seccion, p.id_estante, p.ubicacion_nota,
+              bs.nombre AS seccion_nombre, be.nombre AS estante_nombre
+       FROM productos p
+       LEFT JOIN bodega_secciones bs ON p.id_seccion = bs.id_seccion
+       LEFT JOIN bodega_estantes be  ON p.id_estante = be.id_estante
+       WHERE p.id_producto = ?`,
+      [id]
+    );
+
     await connection.commit();
 
     // SOCKET EMIT
     const io = req.app.get('io');
     if (io) {
-      io.emit('inventory_update', { action: 'update', id });
-      io.emit('products:update', { action: 'update', id });
+      io.emit('inventory_update', { action: 'update', id: Number(id), location: locRow || null });
+      io.emit('products:update', { action: 'update', id: Number(id), location: locRow || null });
     }
 
-    // Devuelve el objeto actualizado pero con la existencia que ya estaba en la BD.
-    res.json({ id, ...productData, existencia: producto[0].existencia });
+    // Devuelve el objeto actualizado con existencia y nombres de ubicación actualizados.
+    res.json({
+      id: Number(id),
+      id_producto: Number(id),
+      ...productData,
+      existencia: producto[0].existencia,
+      id_seccion: locRow?.id_seccion ?? null,
+      seccion_nombre: locRow?.seccion_nombre ?? null,
+      id_estante: locRow?.id_estante ?? null,
+      estante_nombre: locRow?.estante_nombre ?? null,
+      ubicacion_nota: locRow?.ubicacion_nota ?? null
+    });
 
   } catch (error) {
     if (connection) await connection.rollback();

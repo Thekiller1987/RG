@@ -1996,16 +1996,35 @@ const InventoryManagement = () => {
   // Sincronización en tiempo real vía socket
   useEffect(() => {
     if (!socket) return;
-    const handleSync = () => {
+    const handleSync = (payload) => {
+      if (payload?.location && (payload?.id || payload?.location?.id_producto)) {
+        const targetId = Number(payload.id || payload.location.id_producto);
+        const loc = payload.location;
+        const applyPatch = (list) => (Array.isArray(list) ? list : []).map(p => (
+          Number(p.id_producto) === targetId
+            ? {
+                ...p,
+                id_seccion: loc.id_seccion ?? null,
+                seccion_nombre: loc.seccion_nombre ?? null,
+                id_estante: loc.id_estante ?? null,
+                estante_nombre: loc.estante_nombre ?? null,
+                ubicacion_nota: loc.ubicacion_nota ?? null,
+              }
+            : p
+        ));
+        setAllProducts(applyPatch);
+        setAllProductsRaw(applyPatch);
+        return;
+      }
       fetchData();
     };
     socket.on('inventory_update', handleSync);
     socket.on('products:update', handleSync);
-    socket.on('locations:update', handleSync);
+    socket.on('locations:update', () => fetchData());
     return () => {
       socket.off('inventory_update', handleSync);
       socket.off('products:update', handleSync);
-      socket.off('locations:update', handleSync);
+      socket.off('locations:update');
     };
   }, [socket, fetchData]);
 
@@ -2608,8 +2627,24 @@ const InventoryManagement = () => {
       <ProductLocationModal
         product={locationModalProduct}
         onClose={() => setLocationModalProduct(null)}
-        onLocationUpdated={() => {
-          fetchData();
+        onLocationUpdated={(updated) => {
+          if (updated?.id_producto) {
+            const targetId = Number(updated.id_producto);
+            const applyPatch = (list) => (Array.isArray(list) ? list : []).map(p => (
+              Number(p.id_producto) === targetId
+                ? {
+                    ...p,
+                    id_seccion: updated.id_seccion ?? null,
+                    seccion_nombre: updated.seccion_nombre ?? null,
+                    id_estante: updated.id_estante ?? null,
+                    estante_nombre: updated.estante_nombre ?? null,
+                    ubicacion_nota: updated.ubicacion_nota ?? null,
+                  }
+                : p
+            ));
+            setAllProducts(applyPatch);
+            setAllProductsRaw(applyPatch);
+          }
           refreshProducts?.();
         }}
       />

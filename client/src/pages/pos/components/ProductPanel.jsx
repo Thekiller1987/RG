@@ -313,7 +313,7 @@ export default function ProductPanel({
   setSearchType = () => { },
   isWholesale = false
 }) {
-  const { globalReservations, user, refreshProducts } = useAuth();
+  const { globalReservations, user, refreshProducts, patchProductLocation } = useAuth();
   const currentUserId = user?.id_usuario || user?.id;
   const [viewImage, setViewImage] = useState({ isOpen: false, product: null, imageUrl: null });
   const [locationModalProduct, setLocationModalProduct] = useState(null);
@@ -566,7 +566,10 @@ export default function ProductPanel({
       <ProductLocationModal
         product={locationModalProduct}
         onClose={() => setLocationModalProduct(null)}
-        onLocationUpdated={() => {
+        onLocationUpdated={(updated) => {
+          if (updated?.id_producto) {
+            patchProductLocation?.(updated.id_producto, updated);
+          }
           refreshProducts?.();
         }}
       />

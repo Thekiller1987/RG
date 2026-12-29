@@ -431,7 +431,7 @@ const BarcodeScannerModal = ({ onClose, onScan }) => {
 };
 
 const ProformaGenerator = () => {
-    const { user, products: authProducts, globalReservations, getAvailableStock } = useAuth();
+    const { user, products: authProducts, globalReservations, getAvailableStock, socket, patchProductLocation } = useAuth();
     const { cajaSession } = useCaja();
     const token = localStorage.getItem('token');
 
@@ -473,6 +473,37 @@ const ProformaGenerator = () => {
     useEffect(() => {
         fetchProducts();
     }, [fetchProducts]);
+
+    // Sincronización en tiempo real de ubicaciones y productos en Proformas
+    useEffect(() => {
+        if (!socket) return;
+        const onSync = (payload) => {
+            if (payload?.location && (payload?.id || payload?.location?.id_producto)) {
+                const targetId = Number(payload.id || payload.location.id_producto);
+                const loc = payload.location;
+                setProducts((prev) => (Array.isArray(prev) ? prev : []).map((p) => (
+                    Number(p.id_producto || p.id) === targetId
+                        ? {
+                            ...p,
+                            id_seccion: loc.id_seccion ?? null,
+                            seccion_nombre: loc.seccion_nombre ?? null,
+                            id_estante: loc.id_estante ?? null,
+                            estante_nombre: loc.estante_nombre ?? null,
+                            ubicacion_nota: loc.ubicacion_nota ?? null,
+                        }
+                        : p
+                )));
+                return;
+            }
+            fetchProducts();
+        };
+        socket.on('inventory_update', onSync);
+        socket.on('products:update', onSync);
+        return () => {
+            socket.off('inventory_update', onSync);
+            socket.off('products:update', onSync);
+        };
+    }, [socket, fetchProducts]);
 
     const goToDashboard = () => { window.location.href = '/dashboard'; };
 
@@ -730,8 +761,23 @@ const ProformaGenerator = () => {
             <ProductLocationModal
                 product={locationModalProduct}
                 onClose={() => setLocationModalProduct(null)}
-                onLocationUpdated={() => {
-                    fetchProducts();
+                onLocationUpdated={(updated) => {
+                    if (updated?.id_producto) {
+                        const targetId = Number(updated.id_producto);
+                        setProducts((prev) => (Array.isArray(prev) ? prev : []).map((p) => (
+                            Number(p.id_producto || p.id) === targetId
+                                ? {
+                                    ...p,
+                                    id_seccion: updated.id_seccion ?? null,
+                                    seccion_nombre: updated.seccion_nombre ?? null,
+                                    id_estante: updated.id_estante ?? null,
+                                    estante_nombre: updated.estante_nombre ?? null,
+                                    ubicacion_nota: updated.ubicacion_nota ?? null,
+                                }
+                                : p
+                        )));
+                        patchProductLocation?.(targetId, updated);
+                    }
                 }}
             />
             {isProformaModalOpen && <ProformaEmpleadoModal {...proformaDetails} onClose={() => setIsProformaModalOpen(false)} setTicketData={() => setCart([])} currentUser={user} client={proformaDetails.client} />}

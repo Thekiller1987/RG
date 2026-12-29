@@ -114,6 +114,25 @@ export const AuthProvider = ({ children, socket }) => {
         }
     }, [token]);
 
+    const patchProductLocation = useCallback((productId, loc) => {
+        if (!productId || !loc) return;
+        const targetId = Number(productId);
+        setProducts((prev) =>
+            (Array.isArray(prev) ? prev : []).map((p) => {
+                const pid = Number(p.id_producto || p.id);
+                if (pid !== targetId) return p;
+                return {
+                    ...p,
+                    id_seccion: loc.id_seccion ?? null,
+                    seccion_nombre: loc.seccion_nombre ?? null,
+                    id_estante: loc.id_estante ?? null,
+                    estante_nombre: loc.estante_nombre ?? null,
+                    ubicacion_nota: loc.ubicacion_nota ?? null,
+                };
+            })
+        );
+    }, []);
+
     // DEBOUNCED REFRESH: Prevents "Network Error" double-fetch race conditions
     const refreshProductsDebounced = useCallback(() => {
         if (refreshTimeoutRef.current) {
@@ -157,8 +176,12 @@ export const AuthProvider = ({ children, socket }) => {
         if (!socket) return;
 
         const onInventoryUpdate = (data) => {
-            // Invalida la imagen en caché para que useLazyImage vuelva a pedirla
-            if (data?.id) {
+            // Actualización instantánea de ubicación en tiempo real (0ms)
+            if (data?.location && (data?.id || data?.location?.id_producto)) {
+                patchProductLocation(data.id || data.location.id_producto, data.location);
+            }
+            // Invalida la imagen en caché solo si no es únicamente cambio de ubicación
+            if (data?.id && data?.action !== 'location') {
                 api.clearCachedImage(data.id);
             }
             refreshProductsDebounced();
@@ -224,7 +247,7 @@ export const AuthProvider = ({ children, socket }) => {
             socket.off('user:permissions_updated', onUserPermissionsUpdated);
             socket.off('users:update');
         };
-    }, [socket, refreshProductsDebounced, refreshClients, logout]);
+    }, [socket, refreshProductsDebounced, patchProductLocation, refreshClients, logout]);
 
     const hasInitializedRef = useRef(false);
 
@@ -327,6 +350,7 @@ export const AuthProvider = ({ children, socket }) => {
         logout,
         loadMasterData,
         refreshProducts,
+        patchProductLocation,
         refreshClients,
         cajaSession,
         setCajaSession,

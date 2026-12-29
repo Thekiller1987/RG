@@ -145,6 +145,11 @@ export const fetchProducts = async (token) => {
         taller: Number(p.taller || 0),
         mayorista: Number(p.mayorista || 0),
         venta: Number(p.venta ?? p.precio ?? p.price ?? 0),
+        id_seccion: p.id_seccion ?? null,
+        seccion_nombre: p.seccion_nombre ?? null,
+        id_estante: p.id_estante ?? null,
+        estante_nombre: p.estante_nombre ?? null,
+        ubicacion_nota: p.ubicacion_nota ?? null,
         raw: p,
     }));
 };
