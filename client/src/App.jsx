@@ -10,30 +10,84 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import WholesalePinGate from './components/WholesalePinGate.jsx';
 
-// Lazy Load Pages for Performance ("Instant" feeling)
-const Login = React.lazy(() => import('./pages/login.jsx'));
-const Dashboard = React.lazy(() => import('./pages/Dashboard.jsx'));
-const UserManagement = React.lazy(() => import('./pages/UserManagement.jsx'));
-const InventoryManagement = React.lazy(() => import('./pages/InventoryManagement.jsx'));
-const PedidosYApartados = React.lazy(() => import('./pages/PedidosYApartados.jsx'));
-const ClientesYCreditos = React.lazy(() => import('./pages/ClientesYCreditos.jsx'));
-const Finances = React.lazy(() => import('./pages/Finances.jsx'));
-const POS = React.lazy(() => import('./pages/pos/POS.jsx'));
-const Unauthorized = React.lazy(() => import('./components/Unauthorized.jsx'));
-const InventoryUpload = React.lazy(() => import('./pages/InventoryUpload.jsx'));
-const CashReport = React.lazy(() => import('./pages/CashReport.jsx'));
-const FacturasProveedores = React.lazy(() => import('./pages/FacturasProveedores.jsx'));
-const Solicitudes = React.lazy(() => import('./pages/Solicitudes.jsx'));
-const Empleados = React.lazy(() => import('./pages/Empleados.jsx'));
+// Helper: recarga automática ante chunks obsoletos tras un deploy (evita pantalla blanca en móviles/PWA)
+const lazyWithRetry = (importFn) =>
+  React.lazy(() =>
+    importFn().catch((err) => {
+      const key = 'rg_chunk_reload_once';
+      const alreadyReloaded = sessionStorage.getItem(key);
+      if (!alreadyReloaded) {
+        sessionStorage.setItem(key, '1');
+        window.location.reload();
+        return new Promise(() => {});
+      }
+      sessionStorage.removeItem(key);
+      throw err;
+    })
+  );
 
-const InventoryOutflowPage = React.lazy(() => import('./pages/InventoryOutflowPage.jsx'));
-const DetailedSalesReport = React.lazy(() => import('./pages/DetailedSalesReport.jsx'));
-const SettingsPage = React.lazy(() => import('./pages/SettingsPage.jsx'));
-const WholesalePOS = React.lazy(() => import('./pages/WholesalePOS.jsx'));
-const WholesalePromotions = React.lazy(() => import('./pages/WholesalePromotions.jsx'));
-const WholesaleMenu = React.lazy(() => import('./pages/WholesaleMenu.jsx'));
-const WholesaleCatalog = React.lazy(() => import('./pages/WholesaleCatalog.jsx'));
-const BiConsole = React.lazy(() => import('./pages/BiConsole.jsx'));
+class AppErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, errorMessage: error?.message || 'Error inesperado en la vista.' };
+  }
+  componentDidCatch(error) {
+    console.error('[AppErrorBoundary]', error);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, background: '#f8fafc', fontFamily: 'Inter, system-ui, sans-serif' }}>
+          <div style={{ maxWidth: 420, width: '100%', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 24, textAlign: 'center', boxShadow: '0 10px 30px rgba(15,23,42,0.08)' }}>
+            <h3 style={{ margin: '0 0 8px', color: '#0f172a', fontSize: '1.05rem' }}>Se detectó una actualización o error de carga</h3>
+            <p style={{ margin: '0 0 16px', color: '#64748b', fontSize: '0.86rem', lineHeight: 1.45 }}>
+              {this.state.errorMessage}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                sessionStorage.removeItem('rg_chunk_reload_once');
+                window.location.reload();
+              }}
+              style={{ background: '#2563eb', color: '#fff', border: 'none', borderRadius: 10, padding: '10px 18px', fontWeight: 700, cursor: 'pointer', fontSize: '0.9rem' }}
+            >
+              Recargar aplicación
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+// Lazy Load Pages for Performance ("Instant" feeling)
+const Login = lazyWithRetry(() => import('./pages/login.jsx'));
+const Dashboard = lazyWithRetry(() => import('./pages/Dashboard.jsx'));
+const UserManagement = lazyWithRetry(() => import('./pages/UserManagement.jsx'));
+const InventoryManagement = lazyWithRetry(() => import('./pages/InventoryManagement.jsx'));
+const PedidosYApartados = lazyWithRetry(() => import('./pages/PedidosYApartados.jsx'));
+const ClientesYCreditos = lazyWithRetry(() => import('./pages/ClientesYCreditos.jsx'));
+const Finances = lazyWithRetry(() => import('./pages/Finances.jsx'));
+const POS = lazyWithRetry(() => import('./pages/pos/POS.jsx'));
+const Unauthorized = lazyWithRetry(() => import('./components/Unauthorized.jsx'));
+const InventoryUpload = lazyWithRetry(() => import('./pages/InventoryUpload.jsx'));
+const CashReport = lazyWithRetry(() => import('./pages/CashReport.jsx'));
+const FacturasProveedores = lazyWithRetry(() => import('./pages/FacturasProveedores.jsx'));
+const Solicitudes = lazyWithRetry(() => import('./pages/Solicitudes.jsx'));
+const Empleados = lazyWithRetry(() => import('./pages/Empleados.jsx'));
+
+const InventoryOutflowPage = lazyWithRetry(() => import('./pages/InventoryOutflowPage.jsx'));
+const DetailedSalesReport = lazyWithRetry(() => import('./pages/DetailedSalesReport.jsx'));
+const SettingsPage = lazyWithRetry(() => import('./pages/SettingsPage.jsx'));
+const WholesalePOS = lazyWithRetry(() => import('./pages/WholesalePOS.jsx'));
+const WholesalePromotions = lazyWithRetry(() => import('./pages/WholesalePromotions.jsx'));
+const WholesaleMenu = lazyWithRetry(() => import('./pages/WholesaleMenu.jsx'));
+const WholesaleCatalog = lazyWithRetry(() => import('./pages/WholesaleCatalog.jsx'));
+const BiConsole = lazyWithRetry(() => import('./pages/BiConsole.jsx'));
 import AIAssistantWidget from './components/AIAssistantWidget.jsx';
 
 // Simple fallback component
@@ -98,7 +152,21 @@ function App() {
     transition: { duration: 0.2, ease: "easeOut" }
   };
 
+  useEffect(() => {
+    // Limpiar bandera de recarga una vez que la app montó correctamente
+    sessionStorage.removeItem('rg_chunk_reload_once');
+    const handlePreloadError = () => {
+      if (!sessionStorage.getItem('rg_chunk_reload_once')) {
+        sessionStorage.setItem('rg_chunk_reload_once', '1');
+        window.location.reload();
+      }
+    };
+    window.addEventListener('vite:preloadError', handlePreloadError);
+    return () => window.removeEventListener('vite:preloadError', handlePreloadError);
+  }, []);
+
   return (
+    <AppErrorBoundary>
     <React.Suspense fallback={<Loading />}>
       <Toaster position="top-center" reverseOrder={false} />
 
@@ -309,6 +377,7 @@ function App() {
       {/* Asistente Flotante de IA para Consultas de Negocio */}
       {user && hasPermission('ia_asistente.acceso') && <AIAssistantWidget />}
     </React.Suspense>
+    </AppErrorBoundary>
   );
 }
 
