@@ -135,69 +135,61 @@ function LazyPOSImage({ product, productId, productName, onView, onOpenLocation 
         overflow: 'hidden'
       }}
     >
+      {imgSrc && (
+        <div
+          className="eye-icon"
+          onClick={(e) => { e.stopPropagation(); onView(imgSrc); }}
+          style={{
+            position: 'absolute', top: 10, left: 10, zIndex: 20,
+            background: 'white', borderRadius: '50%', width: 32, height: 32,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            boxShadow: '0 4px 6px rgba(0,0,0,0.1)', cursor: 'pointer',
+            transition: 'transform 0.2s',
+            border: '1px solid #e2e8f0',
+          }}
+          title="Ver imagen con zoom"
+        >
+          <FaEye size={14} color="#64748b" />
+        </div>
+      )}
       <div
+        className="map-icon"
+        onClick={(e) => { e.stopPropagation(); onOpenLocation?.(product); }}
         style={{
           position: 'absolute',
-          top: 10,
+          top: imgSrc ? 50 : 10,
           left: 10,
           zIndex: 20,
+          background: hasLocation ? '#eff6ff' : 'rgba(255,255,255,0.9)',
+          border: hasLocation ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+          borderRadius: '50%',
+          width: 32,
+          height: 32,
           display: 'flex',
-          flexDirection: 'column',
-          gap: 6,
+          alignItems: 'center',
+          justifyContent: 'center',
+          boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
+          cursor: 'pointer',
+          opacity: hasLocation ? 1 : 0.55,
+          transition: 'transform 0.2s, opacity 0.2s',
         }}
+        title={hasLocation ? `Ubicación: ${product.seccion_nombre || ''}${product.estante_nombre ? ` / ${product.estante_nombre}` : ''}` : 'Sin ubicación asignada'}
       >
-        {imgSrc && (
-          <div
-            className="eye-icon"
-            onClick={(e) => { e.stopPropagation(); onView(imgSrc); }}
+        <FaMapMarkerAlt size={14} color={hasLocation ? '#2563eb' : '#94a3b8'} />
+        {hasLocation && (
+          <span
             style={{
-              background: 'white', borderRadius: '50%', width: 32, height: 32,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              boxShadow: '0 4px 6px rgba(0,0,0,0.1)', cursor: 'pointer',
-              transition: 'transform 0.2s',
-              border: '1px solid #e2e8f0',
+              position: 'absolute',
+              top: -2,
+              right: -2,
+              width: 8,
+              height: 8,
+              borderRadius: '50%',
+              background: '#16a34a',
+              border: '1.5px solid #ffffff',
             }}
-            title="Ver imagen con zoom"
-          >
-            <FaEye size={14} color="#64748b" />
-          </div>
+          />
         )}
-        <div
-          className="map-icon"
-          onClick={(e) => { e.stopPropagation(); onOpenLocation?.(product); }}
-          style={{
-            position: 'relative',
-            background: hasLocation ? '#eff6ff' : 'rgba(255,255,255,0.9)',
-            border: hasLocation ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-            borderRadius: '50%',
-            width: 32,
-            height: 32,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
-            cursor: 'pointer',
-            opacity: hasLocation ? 1 : 0.55,
-            transition: 'transform 0.2s, opacity 0.2s',
-          }}
-          title={hasLocation ? `Ubicación: ${product.seccion_nombre || ''}${product.estante_nombre ? ` / ${product.estante_nombre}` : ''}` : 'Sin ubicación asignada'}
-        >
-          <FaMapMarkerAlt size={14} color={hasLocation ? '#2563eb' : '#94a3b8'} />
-          {hasLocation && (
-            <span
-              style={{
-                position: 'absolute',
-                top: -2,
-                right: -2,
-                width: 8,
-                height: 8,
-                borderRadius: '50%',
-                background: '#16a34a',
-                border: '1.5px solid #ffffff',
-              }}
-            />
-          )}
-        </div>
       </div>
       {imgSrc ? (
         <img
@@ -313,7 +305,7 @@ export default function ProductPanel({
   setSearchType = () => { },
   isWholesale = false
 }) {
-  const { globalReservations, user, refreshProducts, patchProductLocation } = useAuth();
+  const { globalReservations, user, refreshProducts } = useAuth();
   const currentUserId = user?.id_usuario || user?.id;
   const [viewImage, setViewImage] = useState({ isOpen: false, product: null, imageUrl: null });
   const [locationModalProduct, setLocationModalProduct] = useState(null);
@@ -566,10 +558,7 @@ export default function ProductPanel({
       <ProductLocationModal
         product={locationModalProduct}
         onClose={() => setLocationModalProduct(null)}
-        onLocationUpdated={(updated) => {
-          if (updated?.id_producto) {
-            patchProductLocation?.(updated.id_producto, updated);
-          }
+        onLocationUpdated={() => {
           refreshProducts?.();
         }}
       />
