@@ -335,7 +335,7 @@ export default function ProductLocationModal({ product, onClose, onLocationUpdat
       return true;
     }
     if (typeof hasPermission === 'function') {
-      return Boolean(hasPermission('inventario.crear'));
+      return Boolean(hasPermission('ubicaciones.organizar') || hasPermission('inventario.crear'));
     }
     return false;
   }, [user, hasPermission]);

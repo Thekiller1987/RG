@@ -80,12 +80,14 @@ const requirePermission = (permissionKey) => {
 
       const perms = resolveUserPermissions(rows[0]);
       const roleNorm = String(rows[0].rol || '').trim().toLowerCase();
-      if (perms[permissionKey] || roleNorm === 'administrador' || roleNorm === 'admin' || isMasterAdminUser(rows[0])) {
+      const keys = Array.isArray(permissionKey) ? permissionKey : [permissionKey];
+      const hasAny = keys.some((k) => Boolean(perms[k]));
+      if (hasAny || roleNorm === 'administrador' || roleNorm === 'admin' || isMasterAdminUser(rows[0])) {
         return next();
       }
 
       return res.status(403).json({
-        msg: `Acceso denegado. Tu usuario no tiene habilitado el permiso "${permissionKey}".`
+        msg: `Acceso denegado. Tu usuario no tiene habilitado el permiso "${keys.join('" o "')}".`
       });
     } catch (err) {
       return res.status(500).json({ msg: 'Error validando permiso de usuario.' });
